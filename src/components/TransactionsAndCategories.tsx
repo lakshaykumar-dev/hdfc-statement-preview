@@ -1,11 +1,24 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import type { CategoryBreakdown, ParsedTransaction } from "@/lib/types";
-import { formatINR } from "@/lib/statementAnalytics";
+import type {
+  CategoryBreakdown,
+  ChannelBreakdown,
+  ParsedTransaction,
+  RecurringMerchant,
+  TransactionCategory,
+  WeekdayStat,
+} from "@/lib/types";
+import { formatCompactINR, formatINR } from "@/lib/statementAnalytics";
 import { getAvatarClasses, getMerchantInitials } from "@/lib/merchantAvatar";
 
-export function AllTransactionsTable({ transactions }: { transactions: ParsedTransaction[] }) {
+export function AllTransactionsTable({
+  transactions,
+  onSelectTransaction,
+}: {
+  transactions: ParsedTransaction[];
+  onSelectTransaction: (txn: ParsedTransaction) => void;
+}) {
   const [sortAsc, setSortAsc] = useState(false);
 
   const rows = useMemo(() => {
@@ -24,7 +37,7 @@ export function AllTransactionsTable({ transactions }: { transactions: ParsedTra
       <div className="flex items-center justify-between border-b border-slate-100 px-4 sm:px-5 py-3.5">
         <div>
           <h3 className="text-sm sm:text-base font-semibold text-slate-900">Ledger ({rows.length})</h3>
-          <p className="text-[11px] sm:text-xs text-slate-500">All matching entries</p>
+          <p className="text-[11px] sm:text-xs text-slate-500">Tap any row to inspect or change category</p>
         </div>
         <button
           type="button"
@@ -44,7 +57,12 @@ export function AllTransactionsTable({ transactions }: { transactions: ParsedTra
           {/* Mobile Transaction Feed */}
           <div className="md:hidden divide-y divide-slate-100">
             {rows.map((txn) => (
-              <div key={txn.id} className="p-4 flex items-start gap-3">
+              <button
+                key={txn.id}
+                type="button"
+                onClick={() => onSelectTransaction(txn)}
+                className="w-full text-left p-4 flex items-start gap-3 active:bg-slate-50 cursor-pointer"
+              >
                 <div
                   className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${getAvatarClasses(
                     txn.type
@@ -74,9 +92,9 @@ export function AllTransactionsTable({ transactions }: { transactions: ParsedTra
                       )}
                     </div>
                   </div>
-                  <p className="mt-1.5 font-mono text-[10px] text-slate-400 break-all">{txn.narration}</p>
+                  <p className="mt-1 font-mono text-[10px] text-slate-400 truncate">{txn.narration}</p>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
 
@@ -96,7 +114,11 @@ export function AllTransactionsTable({ transactions }: { transactions: ParsedTra
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
                 {rows.map((txn) => (
-                  <tr key={txn.id} className="hover:bg-slate-50/70">
+                  <tr
+                    key={txn.id}
+                    onClick={() => onSelectTransaction(txn)}
+                    className="hover:bg-slate-50/80 cursor-pointer"
+                  >
                     <td className="py-3 pl-5 pr-3 whitespace-nowrap font-medium text-slate-700 tabular-nums">
                       {txn.displayDate}
                     </td>
@@ -145,74 +167,179 @@ export function AllTransactionsTable({ transactions }: { transactions: ParsedTra
 
 export function CategoryInsights({
   categories,
+  channels,
+  weekdayStats,
+  recurringMerchants,
   topMerchants,
+  onFilterCategory,
+  onFilterChannel,
 }: {
   categories: CategoryBreakdown[];
+  channels: ChannelBreakdown[];
+  weekdayStats: WeekdayStat[];
+  recurringMerchants: RecurringMerchant[];
   topMerchants: Array<{ merchant: string; totalDebit: number; totalCredit: number; count: number }>;
+  onFilterCategory: (cat: TransactionCategory) => void;
+  onFilterChannel: (channel: string) => void;
 }) {
+  const maxWeekdayAvg = Math.max(1, ...weekdayStats.map((w) => w.avgDebit));
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div className="rounded-2xl bg-white p-4 sm:p-5 ring-1 ring-slate-900/5">
-        <h3 className="text-sm sm:text-base font-semibold text-slate-900">Spending by Category</h3>
-        <p className="text-xs text-slate-500 mt-0.5 mb-4">Share of total debits</p>
+    <div className="space-y-4">
+      {/* Row 1: Payment Mode Split & Weekday Spending Rhythm */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-2xl bg-white p-4 sm:p-5 ring-1 ring-slate-900/5">
+          <h3 className="text-sm sm:text-base font-semibold text-slate-900">Payment Mode Split</h3>
+          <p className="text-xs text-slate-500 mt-0.5 mb-3.5">Tap a mode to filter transactions</p>
 
-        <div className="space-y-3.5">
-          {categories.map((cat) => (
-            <div key={cat.category}>
-              <div className="flex items-center justify-between text-xs mb-1.5">
-                <span className="font-semibold text-slate-800">
-                  {cat.category}
-                  <span className="font-normal text-slate-400 ml-1.5">{cat.count}</span>
-                </span>
-                <div className="flex items-center gap-2.5 tabular-nums">
-                  {cat.creditTotal > 0 && (
-                    <span className="text-emerald-600 font-medium">+{formatINR(cat.creditTotal)}</span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {channels.map((ch) => (
+              <button
+                key={ch.channel}
+                type="button"
+                onClick={() => onFilterChannel(ch.channel)}
+                className="rounded-xl bg-slate-50/80 p-3 text-left ring-1 ring-slate-200/70 hover:bg-slate-100/80 transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                  <span>{ch.channel}</span>
+                  <span className="tabular-nums">{ch.count}</span>
+                </div>
+                <p className="mt-1 text-sm font-bold text-slate-900 tabular-nums">
+                  {ch.debitTotal > 0 ? formatCompactINR(ch.debitTotal) : formatCompactINR(ch.creditTotal)}
+                </p>
+                <p className="text-[10px] text-slate-400 tabular-nums mt-0.5">
+                  {ch.debitTotal > 0 ? `${ch.percentageOfSpend}% of spend` : "Credits"}
+                </p>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-white p-4 sm:p-5 ring-1 ring-slate-900/5">
+          <h3 className="text-sm sm:text-base font-semibold text-slate-900">Weekday Spending Rhythm</h3>
+          <p className="text-xs text-slate-500 mt-0.5 mb-3.5">Average spend per active day by weekday</p>
+
+          <div className="grid grid-cols-7 gap-2 items-end h-32 pt-2">
+            {weekdayStats.map((w) => {
+              const barPct = w.avgDebit > 0 ? Math.max(8, Math.round((w.avgDebit / maxWeekdayAvg) * 100)) : 0;
+              return (
+                <div key={w.weekday} className="flex flex-col items-center justify-end h-full">
+                  <span className="text-[10px] font-medium text-slate-500 tabular-nums mb-1">
+                    {w.avgDebit > 0 ? formatCompactINR(w.avgDebit) : ""}
+                  </span>
+                  <div className="w-full max-w-[26px] h-20 flex items-end justify-center">
+                    <div
+                      className="w-full rounded-t-md bg-[#0b192c]/85"
+                      style={{ height: `${barPct}%` }}
+                      title={`${w.weekday}: Avg ${formatINR(w.avgDebit)} across ${w.dayCount} day(s)`}
+                    />
+                  </div>
+                  <span className="mt-1.5 text-[11px] font-semibold text-slate-600">{w.weekday}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 2: Categories & Top Counterparties */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-2xl bg-white p-4 sm:p-5 ring-1 ring-slate-900/5">
+          <h3 className="text-sm sm:text-base font-semibold text-slate-900">Spending by Category</h3>
+          <p className="text-xs text-slate-500 mt-0.5 mb-4">Tap a category to filter ledger</p>
+
+          <div className="space-y-3">
+            {categories.map((cat) => (
+              <button
+                key={cat.category}
+                type="button"
+                onClick={() => onFilterCategory(cat.category)}
+                className="w-full text-left group cursor-pointer"
+              >
+                <div className="flex items-center justify-between text-xs mb-1.5">
+                  <span className="font-semibold text-slate-800 group-hover:text-blue-700">
+                    {cat.category}
+                    <span className="font-normal text-slate-400 ml-1.5">{cat.count}</span>
+                  </span>
+                  <div className="flex items-center gap-2.5 tabular-nums">
+                    {cat.creditTotal > 0 && (
+                      <span className="text-emerald-600 font-medium">+{formatINR(cat.creditTotal)}</span>
+                    )}
+                    <span className="font-semibold text-slate-900">{formatINR(cat.debitTotal)}</span>
+                    <span className="w-10 text-right text-slate-400">{cat.percentageOfSpend}%</span>
+                  </div>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#0b192c] group-hover:bg-blue-700 transition-colors"
+                    style={{ width: `${Math.min(100, Math.max(cat.debitTotal > 0 ? 3 : 0, cat.percentageOfSpend))}%` }}
+                  />
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-white p-4 sm:p-5 ring-1 ring-slate-900/5">
+          <h3 className="text-sm sm:text-base font-semibold text-slate-900">Top Counterparties</h3>
+          <p className="text-xs text-slate-500 mt-0.5 mb-3">Highest volume payees & senders</p>
+
+          <div className="divide-y divide-slate-100">
+            {topMerchants.map((m) => (
+              <div key={m.merchant} className="flex items-center justify-between py-2.5 text-xs gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-700">
+                    {getMerchantInitials(m.merchant)}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 truncate">{m.merchant}</p>
+                    <p className="text-[11px] text-slate-400">
+                      {m.count} txn{m.count === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right shrink-0 tabular-nums space-y-0.5">
+                  {m.totalDebit > 0 && (
+                    <p className="font-semibold text-rose-600">-{formatINR(m.totalDebit)}</p>
                   )}
-                  <span className="font-semibold text-slate-900">{formatINR(cat.debitTotal)}</span>
-                  <span className="w-10 text-right text-slate-400">{cat.percentageOfSpend}%</span>
+                  {m.totalCredit > 0 && (
+                    <p className="font-semibold text-emerald-600">+{formatINR(m.totalCredit)}</p>
+                  )}
                 </div>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[#0b192c]"
-                  style={{ width: `${Math.min(100, Math.max(cat.debitTotal > 0 ? 3 : 0, cat.percentageOfSpend))}%` }}
-                />
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="rounded-2xl bg-white p-4 sm:p-5 ring-1 ring-slate-900/5">
-        <h3 className="text-sm sm:text-base font-semibold text-slate-900">Top Counterparties</h3>
-        <p className="text-xs text-slate-500 mt-0.5 mb-3">Highest volume payees & senders</p>
+      {/* Row 3: Repeated / Frequent Payees */}
+      {recurringMerchants.length > 0 && (
+        <div className="rounded-2xl bg-white p-4 sm:p-5 ring-1 ring-slate-900/5">
+          <h3 className="text-sm sm:text-base font-semibold text-slate-900">Frequent & Recurring</h3>
+          <p className="text-xs text-slate-500 mt-0.5 mb-3">Counterparties with 2+ transactions in this period</p>
 
-        <div className="divide-y divide-slate-100">
-          {topMerchants.map((m) => (
-            <div key={m.merchant} className="flex items-center justify-between py-2.5 text-xs gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-700">
-                  {getMerchantInitials(m.merchant)}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {recurringMerchants.map((r) => (
+              <div
+                key={r.merchant}
+                className="rounded-xl bg-slate-50/80 p-3 ring-1 ring-slate-200/70 flex flex-col justify-between gap-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-900 truncate">{r.merchant}</span>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600 ring-1 ring-slate-200">
+                    {r.count}x
+                  </span>
                 </div>
-                <div className="min-w-0">
-                  <p className="font-semibold text-slate-900 truncate">{m.merchant}</p>
-                  <p className="text-[11px] text-slate-400">
-                    {m.count} txn{m.count === 1 ? "" : "s"}
-                  </p>
+                <div className="text-[11px] text-slate-500 truncate">{r.category}</div>
+                <div className="text-xs font-bold tabular-nums text-slate-800">
+                  {r.totalDebit > 0 ? `-${formatINR(r.totalDebit)}` : `+${formatINR(r.totalCredit)}`}
+                  <span className="font-normal text-slate-400"> · avg {formatCompactINR(r.avgAmount)}</span>
                 </div>
               </div>
-              <div className="text-right shrink-0 tabular-nums space-y-0.5">
-                {m.totalDebit > 0 && (
-                  <p className="font-semibold text-rose-600">-{formatINR(m.totalDebit)}</p>
-                )}
-                {m.totalCredit > 0 && (
-                  <p className="font-semibold text-emerald-600">+{formatINR(m.totalCredit)}</p>
-                )}
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

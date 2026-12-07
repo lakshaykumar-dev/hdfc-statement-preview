@@ -8,25 +8,38 @@ interface DailyChartProps {
   dailySummaries: DaySummary[];
   selectedDateISO: string | null;
   onSelectDate: (dateISO: string) => void;
+  dailyBudget: number | null;
 }
 
-export function DailyChart({ dailySummaries, selectedDateISO, onSelectDate }: DailyChartProps) {
+export function DailyChart({
+  dailySummaries,
+  selectedDateISO,
+  onSelectDate,
+  dailyBudget,
+}: DailyChartProps) {
   const [mode, setMode] = useState<"flow" | "balance">("flow");
+  const [windowRange, setWindowRange] = useState<"all" | "14d" | "7d">("all");
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
 
-  const chartDays = useMemo(
+  const allSortedDays = useMemo(
     () => [...dailySummaries].sort((a, b) => (a.dateISO < b.dateISO ? -1 : 1)),
     [dailySummaries]
   );
 
+  const chartDays = useMemo(() => {
+    if (windowRange === "7d" && allSortedDays.length > 7) return allSortedDays.slice(-7);
+    if (windowRange === "14d" && allSortedDays.length > 14) return allSortedDays.slice(-14);
+    return allSortedDays;
+  }, [allSortedDays, windowRange]);
+
   const maxFlow = useMemo(() => {
-    let m = 1;
+    let m = dailyBudget && dailyBudget > 0 ? dailyBudget * 1.1 : 1;
     for (const d of chartDays) {
       if (d.debitTotal > m) m = d.debitTotal;
       if (d.creditTotal > m) m = d.creditTotal;
     }
     return m;
-  }, [chartDays]);
+  }, [chartDays, dailyBudget]);
 
   const balanceRange = useMemo(() => {
     const vals = chartDays
@@ -49,11 +62,24 @@ export function DailyChart({ dailySummaries, selectedDateISO, onSelectDate }: Da
     return chartDays[chartDays.length - 1] ?? null;
   }, [activeIdx, chartDays, selectedDateISO]);
 
+  const budgetLineBottomPct = useMemo(() => {
+    if (!dailyBudget || dailyBudget <= 0 || maxFlow <= 0) return null;
+    return Math.min(96, Math.max(4, Math.round((dailyBudget / maxFlow) * 100)));
+  }, [dailyBudget, maxFlow]);
+
+  const daysWithinBudget = useMemo(() => {
+    if (!dailyBudget || dailyBudget <= 0) return null;
+    const active = chartDays.filter((d) => d.debitTotal > 0);
+    if (active.length === 0) return null;
+    const under = active.filter((d) => d.debitTotal <= dailyBudget).length;
+    return { under, total: active.length };
+  }, [chartDays, dailyBudget]);
+
   if (chartDays.length === 0) return null;
 
   return (
     <section className="rounded-2xl bg-white p-4 sm:p-5 ring-1 ring-slate-900/5">
-      <div className="flex items-start justify-between gap-2 mb-3">
+      <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">
             {mode === "flow" ? "Daily Cash Flow" : "Closing Balance"}
@@ -79,26 +105,48 @@ export function DailyChart({ dailySummaries, selectedDateISO, onSelectDate }: Da
           )}
         </div>
 
-        <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold shrink-0">
-          <button
-            type="button"
-            onClick={() => setMode("flow")}
-            className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
-              mode === "flow" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
-            }`}
-          >
-            Flow
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("balance")}
-            disabled={!balanceRange.hasBalance}
-            className={`rounded-md px-2.5 py-1 transition cursor-pointer disabled:opacity-40 ${
-              mode === "balance" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
-            }`}
-          >
-            Balance
-          </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {allSortedDays.length > 7 && (
+            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+              {(["7d", "14d", "all"] as const).map((win) => (
+                <button
+                  key={win}
+                  type="button"
+                  onClick={() => {
+                    setActiveIdx(null);
+                    setWindowRange(win);
+                  }}
+                  className={`rounded-md px-2 py-1 uppercase transition cursor-pointer ${
+                    windowRange === win ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                  }`}
+                >
+                  {win}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setMode("flow")}
+              className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
+                mode === "flow" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+              }`}
+            >
+              Flow
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("balance")}
+              disabled={!balanceRange.hasBalance}
+              className={`rounded-md px-2.5 py-1 transition cursor-pointer disabled:opacity-40 ${
+                mode === "balance" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+              }`}
+            >
+              Balance
+            </button>
+          </div>
         </div>
       </div>
 
@@ -106,13 +154,26 @@ export function DailyChart({ dailySummaries, selectedDateISO, onSelectDate }: Da
         <div>
           <div className="overflow-x-auto no-scrollbar pb-1">
             <div
-              className="flex items-end gap-1.5 h-40 pt-2"
+              className="relative flex items-end gap-1.5 h-40 pt-2"
               style={{ minWidth: chartDays.length > 12 ? `${chartDays.length * 40}px` : "100%" }}
             >
+              {/* Daily Spend Budget Line */}
+              {budgetLineBottomPct !== null && (
+                <div
+                  className="pointer-events-none absolute inset-x-0 border-t border-dashed border-amber-500/80 z-10"
+                  style={{ bottom: `calc(${Math.round(budgetLineBottomPct * 1.12)}px + 24px)` }}
+                >
+                  <span className="absolute right-1 -top-4 rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 ring-1 ring-amber-200/80">
+                    Limit {formatCompactINR(dailyBudget!)}
+                  </span>
+                </div>
+              )}
+
               {chartDays.map((day, idx) => {
                 const debitPct = day.debitTotal > 0 ? Math.max(5, Math.round((day.debitTotal / maxFlow) * 100)) : 0;
                 const creditPct = day.creditTotal > 0 ? Math.max(5, Math.round((day.creditTotal / maxFlow) * 100)) : 0;
                 const isSelected = selectedDateISO === day.dateISO || activeIdx === idx;
+                const overBudget = Boolean(dailyBudget && dailyBudget > 0 && day.debitTotal > dailyBudget);
                 const shortLabel = day.displayDate.slice(0, 6);
 
                 return (
@@ -132,7 +193,9 @@ export function DailyChart({ dailySummaries, selectedDateISO, onSelectDate }: Da
                   >
                     <div className="flex items-end justify-center gap-1 w-full h-28">
                       <div
-                        className="w-2.5 sm:w-3 rounded-t-sm bg-rose-500 transition-all"
+                        className={`w-2.5 sm:w-3 rounded-t-sm transition-all ${
+                          overBudget ? "bg-rose-600 ring-1 ring-amber-400" : "bg-rose-500"
+                        }`}
                         style={{ height: `${debitPct}%` }}
                       />
                       <div
@@ -149,7 +212,7 @@ export function DailyChart({ dailySummaries, selectedDateISO, onSelectDate }: Da
             </div>
           </div>
 
-          <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-100">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-2 border-t border-slate-100">
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1">
                 <span className="h-2 w-2 rounded-full bg-rose-500" />
@@ -159,6 +222,11 @@ export function DailyChart({ dailySummaries, selectedDateISO, onSelectDate }: Da
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 Credited
               </span>
+              {daysWithinBudget && (
+                <span className="text-amber-700 font-medium">
+                  {daysWithinBudget.under}/{daysWithinBudget.total} days within limit
+                </span>
+              )}
             </div>
             <span className="tabular-nums">Peak {formatCompactINR(maxFlow)}</span>
           </div>
@@ -229,6 +297,17 @@ function BalanceSparkline({
         <path d={areaPath} fill="url(#balAreaGrad)" />
         <path d={linePath} fill="none" stroke="#0b192c" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
 
+        {hoveredIdx !== null && points[hoveredIdx] && (
+          <line
+            x1={points[hoveredIdx].x}
+            y1={padY}
+            x2={points[hoveredIdx].x}
+            y2={height - padY}
+            stroke="#94a3b8"
+            strokeDasharray="3 3"
+          />
+        )}
+
         {points.map((p, idx) => {
           const isHovered = hoveredIdx === idx;
           return (
@@ -246,7 +325,7 @@ function BalanceSparkline({
               <circle
                 cx={p.x}
                 cy={p.y}
-                r={isHovered ? 5 : 3.2}
+                r={isHovered ? 5.5 : 3.2}
                 fill={isHovered ? "#2563eb" : "#0b192c"}
                 stroke="#ffffff"
                 strokeWidth="1.5"
@@ -256,8 +335,8 @@ function BalanceSparkline({
         })}
       </svg>
       <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-100 pt-2 tabular-nums">
-        <span>Low {formatCompactINR(min)}</span>
-        <span>High {formatCompactINR(max)}</span>
+        <span>{days[0]?.displayDate.slice(0, 6)} · Low {formatCompactINR(min)}</span>
+        <span>High {formatCompactINR(max)} · {days[days.length - 1]?.displayDate.slice(0, 6)}</span>
       </div>
     </div>
   );

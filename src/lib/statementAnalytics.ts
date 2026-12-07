@@ -1,13 +1,17 @@
 import type {
   CategoryBreakdown,
+  ChannelBreakdown,
   DaySummary,
   ParsedTransaction,
+  RecurringMerchant,
   StatementAnalytics,
   TransactionCategory,
+  WeekdayStat,
 } from "./types";
 
 const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MON_TO_SUN_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export function formatINR(amount: number, showDecimals = true): string {
   const absVal = Math.abs(amount);
@@ -39,6 +43,11 @@ export function formatDisplayDateFromISO(dateISO: string): { displayDate: string
   };
 }
 
+function getWeekdayIndexFromISO(dateISO: string): number {
+  const [y, m, d] = dateISO.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
 function normalizeChronologicalOrder(transactions: ParsedTransaction[]): ParsedTransaction[] {
   if (transactions.length <= 1) return [...transactions];
   const firstDate = transactions[0].dateISO;
@@ -50,7 +59,6 @@ function normalizeChronologicalOrder(transactions: ParsedTransaction[]): ParsedT
     if (a.t.dateISO !== b.t.dateISO) {
       return a.t.dateISO < b.t.dateISO ? -1 : 1;
     }
-    // Preserve intra-day order based on whether file was ascending or descending
     return isDescending ? b.i - a.i : a.i - b.i;
   });
   return indexed.map((item) => item.t);
@@ -62,6 +70,39 @@ function diffCalendarDays(startISO: string, endISO: string): number {
   const startMs = Date.UTC(sy, sm - 1, sd);
   const endMs = Date.UTC(ey, em - 1, ed);
   return Math.max(1, Math.round((endMs - startMs) / 86_400_000) + 1);
+}
+
+export function mergeUniqueTransactions(
+  existing: ParsedTransaction[],
+  incoming: ParsedTransaction[]
+): { merged: ParsedTransaction[]; addedCount: number; duplicateCount: number } {
+  const makeSig = (t: ParsedTransaction) =>
+    `${t.dateISO}|${t.narration.toUpperCase()}|${t.debit.toFixed(2)}|${t.credit.toFixed(2)}|${
+      t.closingBalance !== null ? t.closingBalance.toFixed(2) : "null"
+    }`;
+
+  const seen = new Set(existing.map(makeSig));
+  const additions: ParsedTransaction[] = [];
+  let duplicateCount = 0;
+
+  for (const txn of incoming) {
+    const sig = makeSig(txn);
+    if (seen.has(sig)) {
+      duplicateCount++;
+    } else {
+      seen.add(sig);
+      additions.push({
+        ...txn,
+        id: `${txn.id}-m${existing.length + additions.length}`,
+      });
+    }
+  }
+
+  return {
+    merged: normalizeChronologicalOrder([...existing, ...additions]),
+    addedCount: additions.length,
+    duplicateCount,
+  };
 }
 
 export function buildStatementAnalytics(
@@ -88,6 +129,9 @@ export function buildStatementAnalytics(
       dateRangeEnd: null,
       dailySummaries: [],
       categoryBreakdown: [],
+      channelBreakdown: [],
+      weekdayStats: [],
+      recurringMerchants: [],
       topMerchants: [],
     };
   }
@@ -104,7 +148,11 @@ export function buildStatementAnalytics(
     TransactionCategory,
     { debitTotal: number; creditTotal: number; count: number }
   >();
-  const merchantMap = new Map<string, { totalDebit: number; totalCredit: number; count: number }>();
+  const channelMap = new Map<string, { debitTotal: number; creditTotal: number; count: number }>();
+  const merchantMap = new Map<
+    string,
+    { totalDebit: number; totalCredit: number; count: number; category: TransactionCategory }
+  >();
 
   for (const txn of ordered) {
     totalDebit += txn.debit;
@@ -122,8 +170,20 @@ export function buildStatementAnalytics(
     catEntry.count += 1;
     categoryMap.set(txn.category, catEntry);
 
+    const chKey = txn.channel || "OTHER";
+    const chEntry = channelMap.get(chKey) || { debitTotal: 0, creditTotal: 0, count: 0 };
+    chEntry.debitTotal += txn.debit;
+    chEntry.creditTotal += txn.credit;
+    chEntry.count += 1;
+    channelMap.set(chKey, chEntry);
+
     const merchKey = txn.merchant || "Unknown";
-    const merchEntry = merchantMap.get(merchKey) || { totalDebit: 0, totalCredit: 0, count: 0 };
+    const merchEntry = merchantMap.get(merchKey) || {
+      totalDebit: 0,
+      totalCredit: 0,
+      count: 0,
+      category: txn.category,
+    };
     merchEntry.totalDebit += txn.debit;
     merchEntry.totalCredit += txn.credit;
     merchEntry.count += 1;
@@ -135,7 +195,6 @@ export function buildStatementAnalytics(
   const dateRangeEnd = dateKeys[dateKeys.length - 1];
   const calendarDaysCount = diffCalendarDays(dateRangeStart, dateRangeEnd);
 
-  // Determine overall opening balance from first transaction if closingBalance is present
   const firstTxn = ordered[0];
   const overallOpeningBalance =
     firstTxn.closingBalance !== null
@@ -143,6 +202,11 @@ export function buildStatementAnalytics(
       : null;
 
   let lastKnownTxnClosing = overallOpeningBalance;
+
+  const weekdayAccum = new Map<number, { totalDebit: number; totalCredit: number; dayCount: number }>();
+  for (const idx of MON_TO_SUN_ORDER) {
+    weekdayAccum.set(idx, { totalDebit: 0, totalCredit: 0, dayCount: 0 });
+  }
 
   const activeDaySummaries = new Map<string, DaySummary>();
   for (const dateISO of dateKeys) {
@@ -172,6 +236,12 @@ export function buildStatementAnalytics(
 
     lastKnownTxnClosing = dayClosing;
     const { displayDate, weekday } = formatDisplayDateFromISO(dateISO);
+
+    const wIdx = getWeekdayIndexFromISO(dateISO);
+    const wEntry = weekdayAccum.get(wIdx)!;
+    wEntry.totalDebit += dayDebit;
+    wEntry.totalCredit += dayCredit;
+    wEntry.dayCount += 1;
 
     activeDaySummaries.set(dateISO, {
       dateISO,
@@ -251,6 +321,41 @@ export function buildStatementAnalytics(
     }))
     .sort((a, b) => b.debitTotal - a.debitTotal || b.creditTotal - a.creditTotal);
 
+  const channelBreakdown: ChannelBreakdown[] = Array.from(channelMap.entries())
+    .map(([channel, vals]) => ({
+      channel,
+      debitTotal: Number(vals.debitTotal.toFixed(2)),
+      creditTotal: Number(vals.creditTotal.toFixed(2)),
+      count: vals.count,
+      percentageOfSpend: totalDebit > 0 ? Number(((vals.debitTotal / totalDebit) * 100).toFixed(1)) : 0,
+    }))
+    .sort((a, b) => b.debitTotal - a.debitTotal || b.count - a.count);
+
+  const weekdayStats: WeekdayStat[] = MON_TO_SUN_ORDER.map((wIdx) => {
+    const entry = weekdayAccum.get(wIdx)!;
+    return {
+      weekdayIndex: wIdx,
+      weekday: WEEKDAYS[wIdx],
+      totalDebit: Number(entry.totalDebit.toFixed(2)),
+      totalCredit: Number(entry.totalCredit.toFixed(2)),
+      dayCount: entry.dayCount,
+      avgDebit: entry.dayCount > 0 ? Number((entry.totalDebit / entry.dayCount).toFixed(2)) : 0,
+    };
+  });
+
+  const recurringMerchants: RecurringMerchant[] = Array.from(merchantMap.entries())
+    .filter(([, vals]) => vals.count >= 2)
+    .map(([merchant, vals]) => ({
+      merchant,
+      category: vals.category,
+      count: vals.count,
+      totalDebit: Number(vals.totalDebit.toFixed(2)),
+      totalCredit: Number(vals.totalCredit.toFixed(2)),
+      avgAmount: Number(((vals.totalDebit + vals.totalCredit) / vals.count).toFixed(2)),
+    }))
+    .sort((a, b) => b.count - a.count || b.totalDebit - a.totalDebit)
+    .slice(0, 8);
+
   const topMerchants = Array.from(merchantMap.entries())
     .map(([merchant, vals]) => ({
       merchant,
@@ -288,6 +393,9 @@ export function buildStatementAnalytics(
     dateRangeEnd,
     dailySummaries,
     categoryBreakdown,
+    channelBreakdown,
+    weekdayStats,
+    recurringMerchants,
     topMerchants,
   };
 }
@@ -322,4 +430,75 @@ export function dailySummaryToCsv(dailySummaries: DaySummary[]): string {
   );
 
   return [header, ...rows].join("\n");
+}
+
+function csvEscape(val: string): string {
+  if (val.includes(",") || val.includes('"') || val.includes("\n")) {
+    return `"${val.replace(/"/g, '""')}"`;
+  }
+  return val;
+}
+
+export function transactionsToCsv(transactions: ParsedTransaction[]): string {
+  const header = [
+    "Date",
+    "Value Date",
+    "Merchant",
+    "Channel",
+    "Category",
+    "Ref No",
+    "Debit",
+    "Credit",
+    "Closing Balance",
+    "Narration",
+  ].join(",");
+
+  const ordered = normalizeChronologicalOrder(transactions);
+  const rows = ordered.map((t) =>
+    [
+      t.dateISO,
+      csvEscape(t.valueDate),
+      csvEscape(t.merchant),
+      csvEscape(t.channel),
+      csvEscape(t.category),
+      csvEscape(t.refNo),
+      t.debit.toFixed(2),
+      t.credit.toFixed(2),
+      t.closingBalance !== null ? t.closingBalance.toFixed(2) : "",
+      csvEscape(t.narration),
+    ].join(",")
+  );
+
+  return [header, ...rows].join("\n");
+}
+
+export function buildTextSummary(analytics: StatementAnalytics, label: string): string {
+  const lines = [
+    `HDFC Statement Summary (${label})`,
+    analytics.dateRangeStart && analytics.dateRangeEnd
+      ? `Period: ${analytics.dateRangeStart} to ${analytics.dateRangeEnd} (${analytics.activeDaysCount} active days)`
+      : "",
+    `Closing Balance: ${analytics.closingBalance !== null ? formatINR(analytics.closingBalance) : "N/A"}`,
+    `Opening Balance: ${analytics.openingBalance !== null ? formatINR(analytics.openingBalance) : "N/A"}`,
+    `Total Spent (Debit): ${formatINR(analytics.totalDebit)} (${analytics.debitCount} txns)`,
+    `Total Credited: ${formatINR(analytics.totalCredit)} (${analytics.creditCount} txns)`,
+    `Net Cash Flow: ${analytics.netFlow > 0 ? "+" : ""}${formatINR(analytics.netFlow)}`,
+    analytics.highestSpendDay
+      ? `Peak Spend Day: ${analytics.highestSpendDay.displayDate} (${formatINR(analytics.highestSpendDay.debitTotal)})`
+      : "",
+  ].filter(Boolean);
+
+  const topDays = [...analytics.dailySummaries]
+    .filter((d) => d.debitTotal > 0)
+    .sort((a, b) => b.debitTotal - a.debitTotal)
+    .slice(0, 3);
+
+  if (topDays.length > 0) {
+    lines.push("", "Top Spend Days:");
+    for (const d of topDays) {
+      lines.push(`- ${d.displayDate} (${d.weekday}): -${formatINR(d.debitTotal)}`);
+    }
+  }
+
+  return lines.join("\n");
 }

@@ -1,9 +1,15 @@
 "use client";
 
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertTriangle,
+  Bookmark,
+  BookmarkCheck,
+  Check,
+  Copy,
   Download,
+  FilePlus2,
+  FileSpreadsheet,
   Filter,
   FolderOpen,
   Info,
@@ -11,70 +17,204 @@ import {
   Layers,
   List,
   PieChart,
+  Printer,
   Search,
   Share,
   SlidersHorizontal,
   Smartphone,
+  Target,
   WifiOff,
   X,
 } from "lucide-react";
 import { parseHdfcStatement } from "@/lib/hdfcParser";
 import {
   buildStatementAnalytics,
+  buildTextSummary,
   dailySummaryToCsv,
   formatINR,
+  mergeUniqueTransactions,
+  transactionsToCsv,
 } from "@/lib/statementAnalytics";
-import type { ParsedStatement, TransactionCategory } from "@/lib/types";
+import {
+  clearAllSavedStatements,
+  deleteSavedStatement,
+  getSavedStatementsServerSnapshot,
+  getSavedStatementsSnapshot,
+  loadDailyBudget,
+  saveDailyBudget,
+  saveStatementLocally,
+  subscribeLocalPrefs,
+  type SavedStatementEntry,
+} from "@/lib/savedStatements";
+import type { ParsedStatement, ParsedTransaction, TransactionCategory } from "@/lib/types";
 import { usePwaState } from "./PwaManager";
 import { StatementDropzone } from "./StatementDropzone";
 import { DailyChart } from "./DailyChart";
 import { DaySummaryTable } from "./DaySummaryTable";
 import { AllTransactionsTable, CategoryInsights } from "./TransactionsAndCategories";
+import { TransactionDetailSheet } from "./TransactionDetailSheet";
 
 type ActiveTab = "daily" | "transactions" | "insights";
 
 export function StatementDashboard() {
+  const mergeFileInputRef = useRef<HTMLInputElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
   const [statement, setStatement] = useState<ParsedStatement | null>(null);
   const [filename, setFilename] = useState<string>("");
   const [parseError, setParseError] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | "debit" | "credit">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [channelFilter, setChannelFilter] = useState<string>("all");
+  const [minAmountFilter, setMinAmountFilter] = useState<number>(0);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
-  // UI state
+  // UI & Preferences
   const [activeTab, setActiveTab] = useState<ActiveTab>("daily");
   const [includeEmptyDays, setIncludeEmptyDays] = useState(false);
   const [expandedDates, setExpandedDates] = useState<Set<string>>(new Set());
   const [selectedDateISO, setSelectedDateISO] = useState<string | null>(null);
+  const [selectedTxn, setSelectedTxn] = useState<ParsedTransaction | null>(null);
   const [showParseDetails, setShowParseDetails] = useState(false);
   const [showMobileFilterSheet, setShowMobileFilterSheet] = useState(false);
+  const [showExportSheet, setShowExportSheet] = useState(false);
 
-  const handleLoadText = useCallback((rawText: string, fileLabel: string) => {
-    try {
-      const parsed = parseHdfcStatement(rawText);
-      setStatement(parsed);
-      setFilename(fileLabel);
-      setParseError(null);
-      setSearchQuery("");
-      setTypeFilter("all");
-      setCategoryFilter("all");
-      setDateFrom("");
-      setDateTo("");
-      setActiveTab("daily");
-      setSelectedDateISO(null);
-      const dates = parsed.transactions.map((t) => t.dateISO).sort();
-      const latest = dates[dates.length - 1];
-      setExpandedDates(latest ? new Set([latest]) : new Set());
-    } catch (err) {
-      setParseError(err instanceof Error ? err.message : "Failed to parse HDFC statement file.");
-    }
+  // Opt-in local persistence & daily spend limit
+  const savedStatements = useSyncExternalStore(
+    subscribeLocalPrefs,
+    getSavedStatementsSnapshot,
+    getSavedStatementsServerSnapshot
+  );
+  const dailyBudget = useSyncExternalStore(
+    subscribeLocalPrefs,
+    loadDailyBudget,
+    () => null
+  );
+  const [isSavedOffline, setIsSavedOffline] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState("");
+  const [showBudgetModal, setShowBudgetModal] = useState(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => {
+      setToastMsg((cur) => (cur === msg ? null : cur));
+    }, 2800);
   }, []);
 
+  const resetFiltersOnly = useCallback(() => {
+    setSearchQuery("");
+    setTypeFilter("all");
+    setCategoryFilter("all");
+    setChannelFilter("all");
+    setMinAmountFilter(0);
+    setDateFrom("");
+    setDateTo("");
+  }, []);
+
+  const handleLoadText = useCallback(
+    (rawText: string, fileLabel: string) => {
+      try {
+        const parsed = parseHdfcStatement(rawText);
+        setStatement(parsed);
+        setFilename(fileLabel);
+        setParseError(null);
+        setIsSavedOffline(false);
+        resetFiltersOnly();
+        setActiveTab("daily");
+        setSelectedDateISO(null);
+        setSelectedTxn(null);
+        const dates = parsed.transactions.map((t) => t.dateISO).sort();
+        const latest = dates[dates.length - 1];
+        setExpandedDates(latest ? new Set([latest]) : new Set());
+      } catch (err) {
+        setParseError(err instanceof Error ? err.message : "Failed to parse HDFC statement file.");
+      }
+    },
+    [resetFiltersOnly]
+  );
+
   const pwa = usePwaState(handleLoadText);
+
+  // Keyboard shortcuts: '/' focuses search, 'Escape' closes sheets
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelectedTxn(null);
+        setShowMobileFilterSheet(false);
+        setShowExportSheet(false);
+        setShowBudgetModal(false);
+        return;
+      }
+      if (
+        e.key === "/" &&
+        statement &&
+        document.activeElement?.tagName !== "INPUT" &&
+        document.activeElement?.tagName !== "TEXTAREA" &&
+        document.activeElement?.tagName !== "SELECT"
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [statement]);
+
+  const handleMergeFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !statement) return;
+    try {
+      const text = await file.text();
+      const incoming = parseHdfcStatement(text);
+      const { merged, addedCount, duplicateCount } = mergeUniqueTransactions(
+        statement.transactions,
+        incoming.transactions
+      );
+      setStatement({
+        ...statement,
+        transactions: merged,
+        rawLineCount: statement.rawLineCount + incoming.rawLineCount,
+      });
+      setFilename((prev) => (prev.includes(" + ") ? prev : `${prev} + ${file.name}`));
+      setIsSavedOffline(false);
+      showToast(`Merged ${addedCount} new txns (${duplicateCount} duplicates skipped)`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not merge file");
+    }
+  };
+
+  const handleOpenSaved = (entry: SavedStatementEntry) => {
+    setStatement(entry.statement);
+    setFilename(entry.filename);
+    setParseError(null);
+    setIsSavedOffline(true);
+    resetFiltersOnly();
+    setActiveTab("daily");
+    const dates = entry.statement.transactions.map((t) => t.dateISO).sort();
+    const latest = dates[dates.length - 1];
+    setExpandedDates(latest ? new Set([latest]) : new Set());
+  };
+
+  const handleSaveOffline = () => {
+    if (!statement) return;
+    saveStatementLocally(filename, statement);
+    setIsSavedOffline(true);
+    showToast("Saved on this device for offline access");
+  };
+
+  const handleDeleteSaved = (id: string) => {
+    deleteSavedStatement(id);
+  };
+
+  const handleClearAllSaved = () => {
+    clearAllSavedStatements();
+  };
 
   const handleResetStatement = () => {
     setStatement(null);
@@ -82,13 +222,48 @@ export function StatementDashboard() {
     setParseError(null);
     setExpandedDates(new Set());
     setSelectedDateISO(null);
+    setSelectedTxn(null);
     setShowMobileFilterSheet(false);
+    setShowExportSheet(false);
+    setIsSavedOffline(false);
+  };
+
+  const handleUpdateCategory = (
+    txnId: string,
+    newCategory: TransactionCategory,
+    applyToMerchant: boolean
+  ) => {
+    if (!statement) return;
+    const targetTxn = statement.transactions.find((t) => t.id === txnId);
+    if (!targetTxn) return;
+
+    const updatedTxns = statement.transactions.map((t) => {
+      if (t.id === txnId || (applyToMerchant && t.merchant === targetTxn.merchant)) {
+        return { ...t, category: newCategory };
+      }
+      return t;
+    });
+    setStatement({ ...statement, transactions: updatedTxns });
+    setSelectedTxn((cur) => (cur && cur.id === txnId ? { ...cur, category: newCategory } : cur));
+    setIsSavedOffline(false);
+    showToast(
+      applyToMerchant
+        ? `Updated all "${targetTxn.merchant}" to ${newCategory}`
+        : `Updated category to ${newCategory}`
+    );
   };
 
   const availableCategories = useMemo(() => {
     if (!statement) return [];
     const set = new Set<TransactionCategory>();
     for (const t of statement.transactions) set.add(t.category);
+    return Array.from(set).sort();
+  }, [statement]);
+
+  const availableChannels = useMemo(() => {
+    if (!statement) return [];
+    const set = new Set<string>();
+    for (const t of statement.transactions) set.add(t.channel);
     return Array.from(set).sort();
   }, [statement]);
 
@@ -99,6 +274,8 @@ export function StatementDashboard() {
       if (typeFilter === "debit" && t.debit <= 0) return false;
       if (typeFilter === "credit" && t.credit <= 0) return false;
       if (categoryFilter !== "all" && t.category !== categoryFilter) return false;
+      if (channelFilter !== "all" && t.channel !== channelFilter) return false;
+      if (minAmountFilter > 0 && Math.max(t.debit, t.credit) < minAmountFilter) return false;
       if (dateFrom && t.dateISO < dateFrom) return false;
       if (dateTo && t.dateISO > dateTo) return false;
       if (q) {
@@ -107,7 +284,16 @@ export function StatementDashboard() {
       }
       return true;
     });
-  }, [statement, searchQuery, typeFilter, categoryFilter, dateFrom, dateTo]);
+  }, [
+    statement,
+    searchQuery,
+    typeFilter,
+    categoryFilter,
+    channelFilter,
+    minAmountFilter,
+    dateFrom,
+    dateTo,
+  ]);
 
   const analytics = useMemo(
     () => buildStatementAnalytics(filteredTransactions, { includeEmptyDays }),
@@ -116,6 +302,8 @@ export function StatementDashboard() {
 
   const advancedFilterCount =
     (categoryFilter !== "all" ? 1 : 0) +
+    (channelFilter !== "all" ? 1 : 0) +
+    (minAmountFilter > 0 ? 1 : 0) +
     (dateFrom !== "" ? 1 : 0) +
     (dateTo !== "" ? 1 : 0) +
     (includeEmptyDays ? 1 : 0);
@@ -124,16 +312,10 @@ export function StatementDashboard() {
     searchQuery.trim() !== "" ||
     typeFilter !== "all" ||
     categoryFilter !== "all" ||
+    channelFilter !== "all" ||
+    minAmountFilter > 0 ||
     dateFrom !== "" ||
     dateTo !== "";
-
-  const clearFilters = () => {
-    setSearchQuery("");
-    setTypeFilter("all");
-    setCategoryFilter("all");
-    setDateFrom("");
-    setDateTo("");
-  };
 
   const handleToggleDate = (dateISO: string) => {
     setExpandedDates((prev) => {
@@ -158,17 +340,40 @@ export function StatementDashboard() {
     if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
-  const handleExportDailyCsv = () => {
-    if (analytics.dailySummaries.length === 0) return;
-    const csv = dailySummaryToCsv(analytics.dailySummaries);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const downloadCsv = (content: string, suffix: string) => {
+    const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     const baseName = filename.replace(/\.[^.]+$/, "") || "hdfc-statement";
-    a.download = `${baseName}-day-wise-summary.csv`;
+    a.download = `${baseName}-${suffix}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    setShowExportSheet(false);
+    showToast(`Exported ${suffix}.csv`);
+  };
+
+  const handleCopySummaryText = async () => {
+    const text = buildTextSummary(analytics, filename || "HDFC Statement");
+    try {
+      await navigator.clipboard.writeText(text);
+      setShowExportSheet(false);
+      showToast("Summary copied to clipboard");
+    } catch {
+      showToast("Clipboard unavailable");
+    }
+  };
+
+  const handleSaveBudget = () => {
+    const num = Number(budgetDraft);
+    if (!budgetDraft.trim() || !Number.isFinite(num) || num <= 0) {
+      saveDailyBudget(null);
+      showToast("Daily spend limit cleared");
+    } else {
+      saveDailyBudget(num);
+      showToast(`Daily spend limit set to ${formatINR(num, false)}`);
+    }
+    setShowBudgetModal(false);
   };
 
   const totalVolume = analytics.totalDebit + analytics.totalCredit;
@@ -176,8 +381,18 @@ export function StatementDashboard() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f6f7f9]">
-      {/* Slim Native-Style Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+      {/* Hidden input for merging another .txt statement */}
+      <input
+        ref={mergeFileInputRef}
+        type="file"
+        accept=".txt,.csv,.tsv,text/plain,text/csv"
+        onChange={handleMergeFileChange}
+        className="hidden"
+        aria-label="Merge another HDFC statement file"
+      />
+
+      {/* Top App Bar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md no-print">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5 sm:py-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0b192c] text-white">
@@ -196,7 +411,7 @@ export function StatementDashboard() {
                 )}
               </div>
               {statement && (
-                <p className="text-[11px] text-slate-500 truncate max-w-[165px] sm:max-w-sm">
+                <p className="text-[11px] text-slate-500 truncate max-w-[160px] sm:max-w-sm">
                   {statement.metadata.accountNumber ? `A/C ${statement.metadata.accountNumber}` : filename} ·{" "}
                   {statement.transactions.length} txns
                 </p>
@@ -213,8 +428,7 @@ export function StatementDashboard() {
                 title="Install PWA App"
               >
                 <Smartphone className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Install App</span>
-                <span className="sm:hidden">Install</span>
+                <span className="hidden sm:inline">Install</span>
               </button>
             )}
 
@@ -222,22 +436,38 @@ export function StatementDashboard() {
               <>
                 <button
                   type="button"
-                  onClick={() => setShowParseDetails((v) => !v)}
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200/70 cursor-pointer"
-                  title="Parser Diagnostics"
+                  onClick={() => mergeFileInputRef.current?.click()}
+                  className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200/70 cursor-pointer"
+                  title="Append another HDFC .txt statement"
                 >
-                  <Info className="h-3.5 w-3.5" />
-                  Details
+                  <FilePlus2 className="h-3.5 w-3.5" />
+                  Merge
                 </button>
                 <button
                   type="button"
-                  onClick={handleExportDailyCsv}
+                  onClick={handleSaveOffline}
+                  className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
+                    isSavedOffline
+                      ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200/70"
+                  }`}
+                  title="Save statement locally on this device"
+                >
+                  {isSavedOffline ? (
+                    <BookmarkCheck className="h-3.5 w-3.5" />
+                  ) : (
+                    <Bookmark className="h-3.5 w-3.5" />
+                  )}
+                  <span className="hidden md:inline">{isSavedOffline ? "Saved" : "Save"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowExportSheet(true)}
                   className="inline-flex items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200/70 cursor-pointer"
-                  title="Export Day-wise CSV"
+                  title="Export & Print Options"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Export CSV</span>
-                  <span className="sm:hidden">CSV</span>
+                  <span className="hidden sm:inline">Export</span>
                 </button>
                 <button
                   type="button"
@@ -245,14 +475,21 @@ export function StatementDashboard() {
                   className="inline-flex items-center gap-1 rounded-xl bg-[#0b192c] px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#152c4e] cursor-pointer"
                 >
                   <FolderOpen className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">New File</span>
-                  <span className="sm:hidden">New</span>
+                  <span className="hidden sm:inline">New</span>
                 </button>
               </>
             )}
           </div>
         </div>
       </header>
+
+      {/* Toast Notification */}
+      {toastMsg && (
+        <div className="fixed top-16 right-4 z-50 rounded-xl bg-[#0b192c] px-3.5 py-2 text-xs font-semibold text-white shadow-lg flex items-center gap-2 no-print">
+          <Check className="h-3.5 w-3.5 text-emerald-400" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
 
       <main className={`flex-1 ${statement ? "pb-24 md:pb-10" : "pb-8"}`}>
         {!statement ? (
@@ -261,12 +498,24 @@ export function StatementDashboard() {
             error={parseError}
             canInstall={pwa.canPromptInstall}
             onInstallClick={() => void pwa.triggerInstall()}
+            savedStatements={savedStatements}
+            onOpenSaved={handleOpenSaved}
+            onDeleteSaved={handleDeleteSaved}
+            onClearAllSaved={handleClearAllSaved}
           />
         ) : (
           <div className="mx-auto max-w-5xl px-4 py-4 sm:py-6 space-y-4 sm:space-y-5">
+            {/* Print-Only Statement Header */}
+            <div className="hidden print:block border-b border-slate-200 pb-3 mb-2">
+              <h1 className="text-lg font-bold text-slate-900">HDFC Bank Statement Summary</h1>
+              <p className="text-xs text-slate-600">
+                File: {filename} · Period: {analytics.dateRangeStart} to {analytics.dateRangeEnd}
+              </p>
+            </div>
+
             {/* Diagnostics Banner (only when open or warnings present) */}
             {(showParseDetails || statement.warnings.length > 0) && (
-              <div className="rounded-2xl bg-amber-50/90 p-3.5 text-xs text-amber-900 ring-1 ring-amber-200/80 space-y-2">
+              <div className="rounded-2xl bg-amber-50/90 p-3.5 text-xs text-amber-900 ring-1 ring-amber-200/80 space-y-2 no-print">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
@@ -380,8 +629,8 @@ export function StatementDashboard() {
               </div>
             </section>
 
-            {/* Compact 2-Metric Strip */}
-            <section className="grid grid-cols-2 gap-3">
+            {/* Compact 2-Metric Strip + Daily Limit Pill */}
+            <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="rounded-2xl bg-white px-4 py-3 ring-1 ring-slate-900/5">
                 <p className="text-[11px] font-medium text-slate-500">Avg / Active Day</p>
                 <p className="mt-0.5 text-base sm:text-lg font-bold text-slate-900 tabular-nums">
@@ -400,18 +649,38 @@ export function StatementDashboard() {
                   {analytics.highestSpendDay ? analytics.highestSpendDay.displayDate : "No debits"}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setBudgetDraft(dailyBudget ? String(dailyBudget) : "");
+                  setShowBudgetModal(true);
+                }}
+                className="col-span-2 sm:col-span-1 rounded-2xl bg-white px-4 py-3 ring-1 ring-slate-900/5 text-left hover:bg-slate-50 transition cursor-pointer no-print"
+              >
+                <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+                  <span>Daily Spend Limit</span>
+                  <Target className="h-3.5 w-3.5 text-amber-600" />
+                </div>
+                <p className="mt-0.5 text-base sm:text-lg font-bold text-slate-900 tabular-nums">
+                  {dailyBudget ? formatINR(dailyBudget, false) : "Set Target"}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {dailyBudget ? "Tap to adjust chart threshold" : "Highlight high-spend days"}
+                </p>
+              </button>
             </section>
 
-            {/* Search + Quick Type Strip (Compact on Mobile, Full on Desktop) */}
-            <section className="space-y-2.5">
+            {/* Search + Quick Filters */}
+            <section className="space-y-2.5 no-print">
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input
+                    ref={searchInputRef}
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search merchant, UPI, narration..."
+                    placeholder="Search merchant, UPI, ref... (press /)"
                     className="w-full rounded-xl bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 ring-1 ring-slate-900/10 placeholder:text-slate-400 focus:ring-2 focus:ring-[#0b192c] focus:outline-none"
                   />
                 </div>
@@ -432,7 +701,7 @@ export function StatementDashboard() {
                 </button>
               </div>
 
-              {/* Type Pills + Desktop Advanced Filters */}
+              {/* Type Pills + Quick Chips + Desktop Filters */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex rounded-xl bg-slate-200/70 p-0.5 text-xs font-semibold">
                   {(["all", "debit", "credit"] as const).map((t) => (
@@ -448,6 +717,30 @@ export function StatementDashboard() {
                     </button>
                   ))}
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setChannelFilter((c) => (c === "UPI" ? "all" : "UPI"))}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    channelFilter === "UPI"
+                      ? "bg-[#0b192c] text-white"
+                      : "bg-white text-slate-600 ring-1 ring-slate-900/10 hover:bg-slate-50"
+                  }`}
+                >
+                  UPI Only
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMinAmountFilter((m) => (m === 5000 ? 0 : 5000))}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    minAmountFilter === 5000
+                      ? "bg-[#0b192c] text-white"
+                      : "bg-white text-slate-600 ring-1 ring-slate-900/10 hover:bg-slate-50"
+                  }`}
+                >
+                  ≥ ₹5,000
+                </button>
 
                 <div className="hidden md:flex items-center gap-2 flex-1 flex-wrap">
                   <div className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs ring-1 ring-slate-900/10">
@@ -466,6 +759,20 @@ export function StatementDashboard() {
                       ))}
                     </select>
                   </div>
+
+                  <select
+                    aria-label="Filter by mode"
+                    value={channelFilter}
+                    onChange={(e) => setChannelFilter(e.target.value)}
+                    className="rounded-xl bg-white px-3 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-900/10 focus:outline-none cursor-pointer"
+                  >
+                    <option value="all">All Modes</option>
+                    {availableChannels.map((ch) => (
+                      <option key={ch} value={ch}>
+                        {ch}
+                      </option>
+                    ))}
+                  </select>
 
                   <input
                     type="date"
@@ -487,7 +794,7 @@ export function StatementDashboard() {
                 {hasActiveFilters && (
                   <button
                     type="button"
-                    onClick={clearFilters}
+                    onClick={resetFiltersOnly}
                     className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200 cursor-pointer"
                   >
                     <X className="h-3 w-3" />
@@ -502,10 +809,11 @@ export function StatementDashboard() {
               dailySummaries={analytics.dailySummaries}
               selectedDateISO={selectedDateISO}
               onSelectDate={handleSelectChartDate}
+              dailyBudget={dailyBudget}
             />
 
-            {/* Desktop Tab Bar (Mobile uses Fixed Bottom Navigation) */}
-            <div className="hidden md:flex items-center gap-2 border-b border-slate-200">
+            {/* Desktop Tab Bar */}
+            <div className="hidden md:flex items-center gap-2 border-b border-slate-200 no-print">
               <button
                 type="button"
                 onClick={() => setActiveTab("daily")}
@@ -555,28 +863,44 @@ export function StatementDashboard() {
                 selectedDateISO={selectedDateISO}
                 includeEmptyDays={includeEmptyDays}
                 onToggleEmptyDays={setIncludeEmptyDays}
+                dailyBudget={dailyBudget}
+                onSelectTransaction={setSelectedTxn}
               />
             )}
 
             {activeTab === "transactions" && (
-              <AllTransactionsTable transactions={filteredTransactions} />
+              <AllTransactionsTable
+                transactions={filteredTransactions}
+                onSelectTransaction={setSelectedTxn}
+              />
             )}
 
             {activeTab === "insights" && (
               <CategoryInsights
                 categories={analytics.categoryBreakdown}
+                channels={analytics.channelBreakdown}
+                weekdayStats={analytics.weekdayStats}
+                recurringMerchants={analytics.recurringMerchants}
                 topMerchants={analytics.topMerchants}
+                onFilterCategory={(cat) => {
+                  setCategoryFilter(cat);
+                  setActiveTab("transactions");
+                }}
+                onFilterChannel={(ch) => {
+                  setChannelFilter(ch);
+                  setActiveTab("transactions");
+                }}
               />
             )}
           </div>
         )}
       </main>
 
-      {/* Fixed Mobile Bottom Tab Bar (when statement is loaded) */}
+      {/* Fixed Mobile Bottom Tab Bar */}
       {statement && (
         <nav
           aria-label="Primary mobile navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/90 bg-white/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/90 bg-white/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] no-print"
         >
           <div className="grid grid-cols-4 h-14 text-[11px] font-semibold">
             <button
@@ -623,19 +947,19 @@ export function StatementDashboard() {
         </nav>
       )}
 
-      {/* Mobile Slide-Up Filter & Diagnostics Sheet */}
+      {/* Mobile Slide-Up Filter & Tools Sheet */}
       {showMobileFilterSheet && statement && (
         <div
           className="md:hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-end"
           onClick={() => setShowMobileFilterSheet(false)}
         >
           <div
-            className="w-full rounded-t-3xl bg-white p-5 pb-8 space-y-4 shadow-xl"
+            className="w-full rounded-t-3xl bg-white p-5 pb-8 space-y-4 shadow-xl max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto h-1 w-10 rounded-full bg-slate-200" />
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Filters & Options</h3>
+              <h3 className="text-base font-bold text-slate-900">Filters & Tools</h3>
               <button
                 type="button"
                 onClick={() => setShowMobileFilterSheet(false)}
@@ -646,20 +970,37 @@ export function StatementDashboard() {
             </div>
 
             <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Category</label>
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-sm text-slate-800 ring-1 ring-slate-200"
-                >
-                  <option value="all">All Categories</option>
-                  {availableCategories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+                  <select
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-800 ring-1 ring-slate-200"
+                  >
+                    <option value="all">All Categories</option>
+                    {availableCategories.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Mode</label>
+                  <select
+                    value={channelFilter}
+                    onChange={(e) => setChannelFilter(e.target.value)}
+                    className="w-full rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-800 ring-1 ring-slate-200"
+                  >
+                    <option value="all">All Modes</option>
+                    {availableChannels.map((ch) => (
+                      <option key={ch} value={ch}>
+                        {ch}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
@@ -696,6 +1037,18 @@ export function StatementDashboard() {
               <button
                 type="button"
                 onClick={() => {
+                  setShowMobileFilterSheet(false);
+                  mergeFileInputRef.current?.click();
+                }}
+                className="flex w-full items-center justify-between rounded-xl bg-slate-50 px-3.5 py-3 text-sm font-medium text-slate-700 ring-1 ring-slate-200/80"
+              >
+                <span>Merge another .txt statement</span>
+                <FilePlus2 className="h-4 w-4 text-slate-400" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   setShowParseDetails((v) => !v);
                   setShowMobileFilterSheet(false);
                 }}
@@ -711,7 +1064,7 @@ export function StatementDashboard() {
                 <button
                   type="button"
                   onClick={() => {
-                    clearFilters();
+                    resetFiltersOnly();
                     setIncludeEmptyDays(false);
                   }}
                   className="flex-1 rounded-xl bg-slate-100 py-3 text-sm font-semibold text-slate-700"
@@ -730,6 +1083,153 @@ export function StatementDashboard() {
           </div>
         </div>
       )}
+
+      {/* Export & Share Sheet */}
+      {showExportSheet && statement && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 no-print"
+          onClick={() => setShowExportSheet(false)}
+        >
+          <div
+            className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white p-5 pb-7 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto h-1 w-10 rounded-full bg-slate-200 sm:hidden" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Export & Share</h3>
+              <button
+                type="button"
+                onClick={() => setShowExportSheet(false)}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCsv(dailySummaryToCsv(analytics.dailySummaries), "day-wise-summary")
+                }
+                className="flex w-full items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-left ring-1 ring-slate-200/70 hover:bg-slate-100 cursor-pointer"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-slate-700" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">Day-Wise Summary CSV</p>
+                  <p className="text-[11px] text-slate-500">Daily debit, credit, net & balance</p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCsv(transactionsToCsv(filteredTransactions), "categorized-ledger")
+                }
+                className="flex w-full items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-left ring-1 ring-slate-200/70 hover:bg-slate-100 cursor-pointer"
+              >
+                <Download className="h-4 w-4 text-slate-700" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">Categorized Ledger CSV</p>
+                  <p className="text-[11px] text-slate-500">
+                    All {filteredTransactions.length} rows with merchant & category
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleCopySummaryText()}
+                className="flex w-full items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-left ring-1 ring-slate-200/70 hover:bg-slate-100 cursor-pointer"
+              >
+                <Copy className="h-4 w-4 text-slate-700" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">Copy Text Recap</p>
+                  <p className="text-[11px] text-slate-500">Ready to paste in Notes or WhatsApp</p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExportSheet(false);
+                  setTimeout(() => window.print(), 100);
+                }}
+                className="flex w-full items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-left ring-1 ring-slate-200/70 hover:bg-slate-100 cursor-pointer"
+              >
+                <Printer className="h-4 w-4 text-slate-700" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">Print / Save as PDF</p>
+                  <p className="text-[11px] text-slate-500">Clean statement summary layout</p>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Daily Spend Limit Modal */}
+      {showBudgetModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 no-print"
+          onClick={() => setShowBudgetModal(false)}
+        >
+          <div
+            className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white p-5 pb-7 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Daily Spend Limit</h3>
+              <button
+                type="button"
+                onClick={() => setShowBudgetModal(false)}
+                className="rounded-full p-1 text-slate-400 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              Adds a dashed threshold line to your Daily Cash Flow chart and flags days that exceed it.
+            </p>
+            <input
+              type="number"
+              min="0"
+              step="100"
+              value={budgetDraft}
+              onChange={(e) => setBudgetDraft(e.target.value)}
+              placeholder="e.g. 3000"
+              className="w-full rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0b192c]"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setBudgetDraft("");
+                  saveDailyBudget(null);
+                  setShowBudgetModal(false);
+                }}
+                className="flex-1 rounded-xl bg-slate-100 py-2.5 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                Clear Limit
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveBudget}
+                className="flex-1 rounded-xl bg-[#0b192c] py-2.5 text-xs font-semibold text-white cursor-pointer"
+              >
+                Save Limit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Transaction Detail & Re-categorize Sheet */}
+      <TransactionDetailSheet
+        transaction={selectedTxn}
+        onClose={() => setSelectedTxn(null)}
+        onUpdateCategory={handleUpdateCategory}
+      />
 
       {/* iOS Add-to-Home-Screen Guide Modal */}
       {pwa.showIosGuide && (

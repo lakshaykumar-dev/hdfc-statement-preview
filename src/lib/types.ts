@@ -74,6 +74,32 @@ export interface CategoryBreakdown {
   percentageOfSpend: number;
 }
 
+export interface ChannelBreakdown {
+  channel: string;
+  debitTotal: number;
+  creditTotal: number;
+  count: number;
+  percentageOfSpend: number;
+}
+
+export interface WeekdayStat {
+  weekdayIndex: number; // 0=Sun..6=Sat
+  weekday: string;
+  totalDebit: number;
+  totalCredit: number;
+  dayCount: number;
+  avgDebit: number;
+}
+
+export interface RecurringMerchant {
+  merchant: string;
+  category: TransactionCategory;
+  count: number;
+  totalDebit: number;
+  totalCredit: number;
+  avgAmount: number;
+}
+
 export interface StatementAnalytics {
   totalDebit: number;
   totalCredit: number;
@@ -93,5 +119,8 @@ export interface StatementAnalytics {
   dateRangeEnd: string | null;
   dailySummaries: DaySummary[];
   categoryBreakdown: CategoryBreakdown[];
+  channelBreakdown: ChannelBreakdown[];
+  weekdayStats: WeekdayStat[];
+  recurringMerchants: RecurringMerchant[];
   topMerchants: Array<{ merchant: string; totalDebit: number; totalCredit: number; count: number }>;
 }

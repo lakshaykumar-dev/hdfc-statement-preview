@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { ArrowDownUp, ChevronDown, ChevronRight, ChevronsUpDown } from "lucide-react";
-import type { DaySummary } from "@/lib/types";
+import type { DaySummary, ParsedTransaction } from "@/lib/types";
 import { formatINR } from "@/lib/statementAnalytics";
 import { getAvatarClasses, getMerchantInitials } from "@/lib/merchantAvatar";
 
@@ -17,6 +17,8 @@ interface DaySummaryTableProps {
   selectedDateISO: string | null;
   includeEmptyDays: boolean;
   onToggleEmptyDays: (val: boolean) => void;
+  dailyBudget: number | null;
+  onSelectTransaction: (txn: ParsedTransaction) => void;
 }
 
 export function DaySummaryTable({
@@ -28,9 +30,10 @@ export function DaySummaryTable({
   selectedDateISO,
   includeEmptyDays,
   onToggleEmptyDays,
+  dailyBudget,
+  onSelectTransaction,
 }: DaySummaryTableProps) {
   const [sortBy, setSortBy] = useState<DaySortKey>("date-desc");
-  const [expandedNarrations, setExpandedNarrations] = useState<Set<string>>(new Set());
 
   const sortedDays = useMemo(() => {
     const copy = [...dailySummaries];
@@ -61,16 +64,6 @@ export function DaySummaryTable({
     sortedDays.filter((d) => d.transactionCount > 0).length > 0 &&
     sortedDays.filter((d) => d.transactionCount > 0).every((d) => expandedDates.has(d.dateISO));
 
-  const toggleNarration = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setExpandedNarrations((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
   return (
     <div className="rounded-2xl bg-white ring-1 ring-slate-900/5 overflow-hidden">
       {/* Header Controls */}
@@ -78,11 +71,11 @@ export function DaySummaryTable({
         <div>
           <h3 className="text-sm sm:text-base font-semibold text-slate-900">Day-Wise Activity</h3>
           <p className="text-[11px] sm:text-xs text-slate-500">
-            Tap any day to inspect transactions
+            Tap a day to expand, tap any transaction to inspect or re-tag
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 no-print">
           <label className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200/80 cursor-pointer">
             <input
               type="checkbox"
@@ -135,6 +128,7 @@ export function DaySummaryTable({
               const isExpanded = expandedDates.has(day.dateISO);
               const isSelected = selectedDateISO === day.dateISO;
               const hasTxns = day.transactionCount > 0;
+              const overBudget = Boolean(dailyBudget && dailyBudget > 0 && day.debitTotal > dailyBudget);
 
               return (
                 <div
@@ -159,8 +153,16 @@ export function DaySummaryTable({
                         <span className="w-4 shrink-0" />
                       )}
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold text-slate-900 tabular-nums">
-                          {day.displayDate}
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-sm font-semibold text-slate-900 tabular-nums">
+                            {day.displayDate}
+                          </span>
+                          {overBudget && (
+                            <span
+                              className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"
+                              title="Exceeded daily spend limit"
+                            />
+                          )}
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           {day.weekday}
@@ -193,62 +195,56 @@ export function DaySummaryTable({
 
                   {isExpanded && hasTxns && (
                     <div className="bg-slate-50/70 border-t border-slate-100 divide-y divide-slate-100/90">
-                      {day.transactions.map((txn) => {
-                        const showFullNarr = expandedNarrations.has(txn.id);
-                        return (
+                      {day.transactions.map((txn) => (
+                        <button
+                          key={txn.id}
+                          type="button"
+                          onClick={() => onSelectTransaction(txn)}
+                          className="w-full text-left px-4 py-3 flex items-start gap-3 cursor-pointer active:bg-slate-100/70"
+                        >
                           <div
-                            key={txn.id}
-                            onClick={(e) => toggleNarration(txn.id, e)}
-                            className="px-4 py-3 flex items-start gap-3 cursor-pointer active:bg-slate-100/70"
+                            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${getAvatarClasses(
+                              txn.type
+                            )}`}
                           >
-                            <div
-                              className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${getAvatarClasses(
-                                txn.type
-                              )}`}
-                            >
-                              {getMerchantInitials(txn.merchant)}
-                            </div>
-
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                  <p className="text-xs font-semibold text-slate-900 truncate">
-                                    {txn.merchant}
-                                  </p>
-                                  <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                                    {txn.channel} · {txn.category}
-                                  </p>
-                                </div>
-                                <div className="text-right shrink-0 tabular-nums">
-                                  {txn.debit > 0 && (
-                                    <div className="text-xs font-bold text-rose-600">
-                                      -{formatINR(txn.debit)}
-                                    </div>
-                                  )}
-                                  {txn.credit > 0 && (
-                                    <div className="text-xs font-bold text-emerald-600">
-                                      +{formatINR(txn.credit)}
-                                    </div>
-                                  )}
-                                  {txn.closingBalance !== null && (
-                                    <div className="text-[10px] text-slate-400 mt-0.5">
-                                      {formatINR(txn.closingBalance)}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-
-                              <p
-                                className={`mt-1.5 font-mono text-[10px] text-slate-400 ${
-                                  showFullNarr ? "break-all" : "truncate"
-                                }`}
-                              >
-                                {txn.narration}
-                              </p>
-                            </div>
+                            {getMerchantInitials(txn.merchant)}
                           </div>
-                        );
-                      })}
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-slate-900 truncate">
+                                  {txn.merchant}
+                                </p>
+                                <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                                  {txn.channel} · {txn.category}
+                                </p>
+                              </div>
+                              <div className="text-right shrink-0 tabular-nums">
+                                {txn.debit > 0 && (
+                                  <div className="text-xs font-bold text-rose-600">
+                                    -{formatINR(txn.debit)}
+                                  </div>
+                                )}
+                                {txn.credit > 0 && (
+                                  <div className="text-xs font-bold text-emerald-600">
+                                    +{formatINR(txn.credit)}
+                                  </div>
+                                )}
+                                {txn.closingBalance !== null && (
+                                  <div className="text-[10px] text-slate-400 mt-0.5">
+                                    {formatINR(txn.closingBalance)}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <p className="mt-1 font-mono text-[10px] text-slate-400 truncate">
+                              {txn.narration}
+                            </p>
+                          </div>
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -275,6 +271,7 @@ export function DaySummaryTable({
                   const isExpanded = expandedDates.has(day.dateISO);
                   const isSelected = selectedDateISO === day.dateISO;
                   const hasTxns = day.transactionCount > 0;
+                  const overBudget = Boolean(dailyBudget && dailyBudget > 0 && day.debitTotal > dailyBudget);
                   const debitBarW = Math.round((day.debitTotal / maxDailyVolume) * 100);
                   const creditBarW = Math.round((day.creditTotal / maxDailyVolume) * 100);
 
@@ -299,8 +296,16 @@ export function DaySummaryTable({
                               <span className="w-4 shrink-0" />
                             )}
                             <div>
-                              <div className="font-semibold text-slate-900 tabular-nums">
-                                {day.displayDate}
+                              <div className="flex items-center gap-1.5 font-semibold text-slate-900 tabular-nums">
+                                <span>{day.displayDate}</span>
+                                {overBudget && (
+                                  <span
+                                    className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+                                    title="Exceeded daily spend limit"
+                                  >
+                                    Over limit
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[11px] text-slate-400">{day.weekday}</div>
                             </div>
@@ -363,9 +368,11 @@ export function DaySummaryTable({
                           <td colSpan={7} className="px-6 py-3 border-t border-slate-100">
                             <div className="rounded-xl bg-white ring-1 ring-slate-200/80 divide-y divide-slate-100 overflow-hidden">
                               {day.transactions.map((txn) => (
-                                <div
+                                <button
                                   key={txn.id}
-                                  className="flex items-center justify-between gap-4 px-4 py-2.5 text-xs hover:bg-slate-50/60"
+                                  type="button"
+                                  onClick={() => onSelectTransaction(txn)}
+                                  className="w-full text-left flex items-center justify-between gap-4 px-4 py-2.5 text-xs hover:bg-slate-50/80 cursor-pointer"
                                 >
                                   <div className="flex items-center gap-3 min-w-0 flex-1">
                                     <div
@@ -401,7 +408,7 @@ export function DaySummaryTable({
                                       </span>
                                     )}
                                   </div>
-                                </div>
+                                </button>
                               ))}
                             </div>
                           </td>

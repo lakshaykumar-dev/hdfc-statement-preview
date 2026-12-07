@@ -7,16 +7,23 @@ import {
   ChevronRight,
   Download,
   FileText,
+  History,
   Lock,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { SAMPLE_STATEMENTS, type SampleStatementPreset } from "@/lib/sampleStatements";
+import type { SavedStatementEntry } from "@/lib/savedStatements";
 
 interface StatementDropzoneProps {
   onLoadText: (rawText: string, filename: string) => void;
   error: string | null;
   canInstall?: boolean;
   onInstallClick?: () => void;
+  savedStatements?: SavedStatementEntry[];
+  onOpenSaved?: (entry: SavedStatementEntry) => void;
+  onDeleteSaved?: (id: string) => void;
+  onClearAllSaved?: () => void;
 }
 
 export function StatementDropzone({
@@ -24,6 +31,10 @@ export function StatementDropzone({
   error,
   canInstall,
   onInstallClick,
+  savedStatements = [],
+  onOpenSaved,
+  onDeleteSaved,
+  onClearAllSaved,
 }: StatementDropzoneProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -83,7 +94,7 @@ export function StatementDropzone({
         </h1>
         <p className="text-sm text-slate-600 leading-relaxed">
           Open the <span className="font-mono font-medium text-slate-800">.txt</span> statement from HDFC NetBanking to
-          see daily spent, credit, debit, and running balances.
+          see daily spent, credit, debit, payment modes, and running balances.
         </p>
       </div>
 
@@ -102,7 +113,6 @@ export function StatementDropzone({
 
       {/* Main Action Card */}
       <div className="rounded-3xl bg-white p-4 sm:p-6 ring-1 ring-slate-900/5 shadow-sm space-y-4">
-        {/* Mode Switcher */}
         <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
           <button
             type="button"
@@ -182,6 +192,53 @@ export function StatementDropzone({
           </div>
         )}
       </div>
+
+      {/* Saved On This Device (Opt-in) */}
+      {savedStatements.length > 0 && onOpenSaved && (
+        <div className="rounded-2xl bg-white ring-1 ring-slate-900/5 overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <History className="h-3.5 w-3.5" />
+              Saved On Device ({savedStatements.length})
+            </span>
+            {onClearAllSaved && (
+              <button
+                type="button"
+                onClick={onClearAllSaved}
+                className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+              >
+                Clear All
+              </button>
+            )}
+          </div>
+          <div className="divide-y divide-slate-100">
+            {savedStatements.map((entry) => (
+              <div key={entry.id} className="flex items-center justify-between gap-2 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => onOpenSaved(entry)}
+                  className="min-w-0 flex-1 text-left cursor-pointer"
+                >
+                  <p className="text-sm font-semibold text-slate-900 truncate">{entry.filename}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {entry.transactionCount} transactions · Saved {entry.savedAt.slice(0, 10)}
+                  </p>
+                </button>
+                {onDeleteSaved && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteSaved(entry.id)}
+                    aria-label={`Delete ${entry.filename}`}
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Sample Statements */}
       <div className="rounded-2xl bg-white ring-1 ring-slate-900/5 overflow-hidden">

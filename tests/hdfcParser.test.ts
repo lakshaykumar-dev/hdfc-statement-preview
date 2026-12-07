@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseHdfcStatement, parseStatementDate } from "../src/lib/hdfcParser";
-import { buildStatementAnalytics, dailySummaryToCsv } from "../src/lib/statementAnalytics";
+import {
+  buildStatementAnalytics,
+  buildTextSummary,
+  dailySummaryToCsv,
+  mergeUniqueTransactions,
+  transactionsToCsv,
+} from "../src/lib/statementAnalytics";
 import { SAMPLE_STATEMENTS } from "../src/lib/sampleStatements";
 
 test("parseStatementDate normalizes DD/MM/YY, DD/MM/YYYY, and DD-MMM-YYYY", () => {
@@ -157,4 +163,30 @@ Date        Narration                     Chq./Ref.No.   Value Dt   Withdrawal A
   assert.equal(analytics.totalCredit, 1500);
   assert.equal(analytics.openingBalance, 50000);
   assert.equal(analytics.closingBalance, 50500);
+});
+
+test("computes channelBreakdown, weekdayStats, recurringMerchants, mergeUniqueTransactions, and exports", () => {
+  const parsedA = parseHdfcStatement(SAMPLE_STATEMENTS[0].content);
+  const parsedB = parseHdfcStatement(SAMPLE_STATEMENTS[1].content);
+
+  const analytics = buildStatementAnalytics(parsedA.transactions);
+  assert.ok(analytics.channelBreakdown.some((c) => c.channel === "UPI" && c.count > 0));
+  assert.equal(analytics.weekdayStats.length, 7);
+
+  // Merge same statement with itself -> 0 new, 19 duplicates
+  const selfMerge = mergeUniqueTransactions(parsedA.transactions, parsedA.transactions);
+  assert.equal(selfMerge.addedCount, 0);
+  assert.equal(selfMerge.duplicateCount, 19);
+
+  // Merge Oct + Nov statements -> 26 combined transactions
+  const crossMerge = mergeUniqueTransactions(parsedA.transactions, parsedB.transactions);
+  assert.equal(crossMerge.addedCount, 7);
+  assert.equal(crossMerge.merged.length, 26);
+
+  const ledgerCsv = transactionsToCsv(parsedA.transactions);
+  assert.match(ledgerCsv, /^Date,Value Date,Merchant,Channel,Category,Ref No,Debit,Credit,Closing Balance,Narration/);
+
+  const summaryTxt = buildTextSummary(analytics, "Nov 2026");
+  assert.match(summaryTxt, /Closing Balance: ₹96,726\.50/);
+  assert.match(summaryTxt, /Total Spent \(Debit\): ₹93,186\.50/);
 });
