@@ -1,36 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# HDFC Statement Preview
+
+A privacy-first, mobile-friendly Next.js web app to preview HDFC Bank `.txt` statements directly in your browser and inspect **day-wise spent, credit, debit, net cash flow, and closing balances**.
+
+> **100% Client-Side Privacy:** Your statement file is parsed locally in your browser. No transaction data, account numbers, or files are uploaded to any server.
+
+## Features
+
+- **Multi-Format HDFC `.txt` Support:** Handles fixed-width space-aligned exports (with wrapped multi-line narrations), NetBanking padded comma-delimited `.txt`, tab-delimited, pipe-delimited, and semicolon-delimited statements.
+- **Day-Wise Summary:** Groups transactions by calendar day showing total Spent (Debit), Credited, Net Flow, transaction counts, and Closing Balance, with tap-to-expand transaction details.
+- **Interactive Charts:** Day-wise Debit vs Credit bar chart and End-of-Day Closing Balance trend line.
+- **Filters & Insights:** Search by narration, merchant, UPI ID, or reference number; filter by Debit/Credit, category, and date range; inspect category and top counterparty breakdowns.
+- **Mobile-Friendly:** Dedicated responsive card views for day-wise summaries and transactions on mobile screens.
+- **Export:** Download the computed day-wise summary as a `.csv` file.
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser, drop your HDFC `.txt` statement file (or load one of the built-in synthetic sample statements), and explore your summary.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Build & Lint
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run lint
+npm run build
+```
 
 ## Deploy on Vercel
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Push this repository to GitHub.
+2. Import the repository in [Vercel](https://vercel.com/new).
+3. Keep the default Next.js framework settings (no environment variables required) and click **Deploy**.
