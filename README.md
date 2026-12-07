@@ -10,7 +10,7 @@ A privacy-first, mobile-friendly Next.js web app to preview HDFC Bank `.txt` sta
 - **Day-Wise Summary:** Groups transactions by calendar day showing total Spent (Debit), Credited, Net Flow, transaction counts, and Closing Balance, with tap-to-expand transaction details.
 - **Interactive Charts:** Day-wise Debit vs Credit bar chart and End-of-Day Closing Balance trend line.
 - **Filters & Insights:** Search by narration, merchant, UPI ID, or reference number; filter by Debit/Credit, category, and date range; inspect category and top counterparty breakdowns.
-- **Mobile-Friendly:** Dedicated responsive card views for day-wise summaries and transactions on mobile screens.
+- **Mobile-First & Installable PWA:** Native-feeling mobile banking layout with bottom tab navigation, slide-up filter sheet, offline service worker (`public/sw.js`), Web App Manifest, and `.txt` file handler support.
 - **Export:** Download the computed day-wise summary as a `.csv` file.
 
 ## Getting Started
