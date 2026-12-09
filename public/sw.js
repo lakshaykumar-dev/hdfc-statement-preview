@@ -1,7 +1,9 @@
-const CACHE_NAME = "hdfc-preview-v1";
+const CACHE_NAME = "hdfc-book-v2";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
+  "/icon.svg",
+  "/favicon.ico",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/apple-touch-icon.png",
@@ -52,7 +54,9 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
-    url.pathname === "/apple-touch-icon.png"
+    url.pathname === "/apple-touch-icon.png" ||
+    url.pathname === "/icon.svg" ||
+    url.pathname === "/favicon.ico"
   ) {
     event.respondWith(
       caches.match(request).then((cached) => {

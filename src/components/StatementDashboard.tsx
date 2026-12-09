@@ -13,7 +13,6 @@ import {
   Download,
   FilePlus2,
   FileSpreadsheet,
-  FolderOpen,
   History,
   Home,
   LayoutGrid,
@@ -56,6 +55,7 @@ import { getCategoryColor, splitINRParts } from "@/lib/categoryTheme";
 import { getMerchantInitials } from "@/lib/merchantAvatar";
 import type { ParsedStatement, ParsedTransaction, TransactionCategory } from "@/lib/types";
 import { usePwaState } from "./PwaManager";
+import { BrandMark } from "./BrandMark";
 import { StatementDropzone } from "./StatementDropzone";
 import { DailyChart } from "./DailyChart";
 import { SpendingCalendarCard } from "./SpendingCalendarCard";
@@ -357,14 +357,14 @@ export function StatementDashboard() {
       <div className="w-full max-w-[1520px] min-h-screen sm:min-h-[calc(100vh-2rem)] bg-[var(--frame)] sm:rounded-[32px] flex flex-col md:grid md:grid-cols-[84px_minmax(0,1fr)] shadow-[0_24px_60px_-28px_rgba(17,28,23,0.18)] overflow-x-hidden">
         {/* Desktop Left Icon Rail */}
         <aside className="hidden md:flex flex-col items-center py-6 px-3 sticky top-0 h-screen no-print">
-          {/* Top Squircle Folder Logo */}
+          {/* Top Brand Ledger Folder Logo */}
           <button
             type="button"
             onClick={handleResetStatement}
             title="HDFC Book Home"
-            className="flex h-11 w-11 items-center justify-center rounded-[14px] bg-gradient-to-br from-[#072e1f] to-[#0a7a55] text-white shadow-md cursor-pointer hover:scale-105 transition"
+            className="flex h-11 w-11 items-center justify-center rounded-[14px] shadow-md cursor-pointer hover:scale-105 transition overflow-hidden"
           >
-            <FolderOpen className="h-5 w-5" />
+            <BrandMark className="h-11 w-11" />
           </button>
 
           {/* Nav Rail Icons */}
@@ -428,10 +428,10 @@ export function StatementDashboard() {
             <button
               type="button"
               onClick={handleResetStatement}
-              className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-gradient-to-br from-[#072e1f] to-[#0a7a55] text-white shadow-sm"
+              className="flex h-10 w-10 items-center justify-center rounded-[12px] shadow-sm overflow-hidden"
               aria-label="HDFC Book Home"
             >
-              <FolderOpen className="h-5 w-5" />
+              <BrandMark className="h-10 w-10" />
             </button>
 
             <div className="flex items-center gap-2">
