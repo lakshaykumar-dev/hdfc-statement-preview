@@ -37,11 +37,71 @@ const FOOTER_MARKERS = [
 const IGNORE_CONTINUATION_MARKERS = [
   "hdfc bank",
   "page no",
+  "page ",
   "account statement",
   "statement of account",
+  "statement from",
+  "account no",
+  "account number",
+  "account branch",
+  "account holder",
+  "account status",
+  "account type",
+  "a/c open",
+  "cust id",
+  "customer id",
+  "customer name",
+  "joint holder",
+  "nomination",
+  "rtgs/neft",
+  "ifsc",
+  "micr",
+  "branch code",
+  "product code",
+  "currency :",
+  "regd. office",
+  "registered office",
+  "drawing power",
+  "od limit",
+  "sanctioned limit",
+  "ckyc",
+  "email :",
+  "phone",
+  "city :",
+  "state :",
+  "pin :",
+  "country :",
   "date ",
+  "tran date",
+  "txn date",
   "narration",
 ];
+
+function isPageHeaderOrNoiseLine(rawLine: string, delimiter: string | null): boolean {
+  const trimmed = rawLine.trim();
+  if (!trimmed) return true;
+  const lower = trimmed.toLowerCase();
+
+  if (IGNORE_CONTINUATION_MARKERS.some((m) => lower.startsWith(m))) {
+    return true;
+  }
+
+  if (
+    /\b(ifsc|micr|branch\s*code|product\s*code|cust(?:omer)?\s*id|page\s*no)\s*:/i.test(trimmed) ||
+    /^page\s+\d+(?:\s+of\s+\d+)?$/i.test(trimmed) ||
+    /^:\s*(?:HDFC\d|[A-Z]{4}0[A-Z0-9]{6})/i.test(trimmed)
+  ) {
+    return true;
+  }
+
+  // Repeated column header row on subsequent pages
+  const parts = delimiter !== null ? splitDelimitedLine(rawLine, delimiter) : trimmed.split(/\s{2,}/);
+  if (parts.length >= 4 && mapColumns(parts) !== null) {
+    return true;
+  }
+
+  return false;
+}
 
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
@@ -1023,10 +1083,15 @@ export function parseHdfcStatement(rawText: string): ParsedStatement {
         if (currentBlock) blocks.push(currentBlock);
         currentBlock = { startLine: i + 1, lines: [rawLine] };
       } else {
-        const isNoise = IGNORE_CONTINUATION_MARKERS.some((m) => lowerTrimmed.startsWith(m));
-        if (!isNoise && currentBlock) {
+        const isNoise = isPageHeaderOrNoiseLine(rawLine, null);
+        if (isNoise) {
+          if (currentBlock) {
+            blocks.push(currentBlock);
+            currentBlock = null;
+          }
+        } else if (currentBlock) {
           currentBlock.lines.push(rawLine);
-        } else if (!isNoise) {
+        } else {
           skippedRows.push({ lineNumber: i + 1, text: trimmed.slice(0, 120) });
         }
       }
@@ -1177,7 +1242,7 @@ export function parseHdfcStatement(rawText: string): ParsedStatement {
       }
 
       if (!parsedDate) {
-        const isNoise = IGNORE_CONTINUATION_MARKERS.some((m) => lowerTrimmed.startsWith(m));
+        const isNoise = isPageHeaderOrNoiseLine(rawLine, delimiter);
         const startsWithDateToken = DATE_TOKEN_REGEX.test(trimmed.split(/\s+/)[0] || "");
         if (!isNoise && !startsWithDateToken && transactions.length > 0) {
           const extraNarration =

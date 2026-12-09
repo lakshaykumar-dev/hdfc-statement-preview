@@ -190,3 +190,29 @@ test("computes channelBreakdown, weekdayStats, recurringMerchants, mergeUniqueTr
   assert.match(summaryTxt, /Closing Balance: ₹96,726\.50/);
   assert.match(summaryTxt, /Total Spent \(Debit\): ₹93,186\.50/);
 });
+
+test("ignores repeated multi-page headers and bank metadata lines between transaction rows", () => {
+  const raw = `
+HDFC BANK LIMITED
+Account No : 50100000000001
+IFSC : HDFC0000001 MICR : 110240001 Branch Code : 0001 Product Code : 100
+
+Date        Narration                     Chq./Ref.No.   Value Dt   Withdrawal Amt.  Deposit Amt.  Closing Balance
+--------------------------------------------------------------------------------------------------------------------
+05/12/2026  UPI-MERCHANT ONE-9876@INDUS   00004340112233  05/12/2026  110.00                   63,558.03
+            262-UPI
+Page No : 2
+HDFC BANK LIMITED
+Account No : 50100000000001
+: HDFC0000001 MICR : 110240001 Branch Code : 0001 Product Code : 100
+Date        Narration                     Chq./Ref.No.   Value Dt   Withdrawal Amt.  Deposit Amt.  Closing Balance
+--------------------------------------------------------------------------------------------------------------------
+06/12/2026  UPI-MERCHANT TWO-1234@OKAXIS  00004340998877  06/12/2026  40.00                    63,518.03
+`;
+  const parsed = parseHdfcStatement(raw);
+  assert.equal(parsed.transactions.length, 2);
+  assert.doesNotMatch(parsed.transactions[0].narration, /MICR|Branch Code|Product Code|HDFC0000001/i);
+  assert.match(parsed.transactions[0].narration, /262-UPI/);
+  assert.equal(parsed.transactions[1].debit, 40);
+  assert.equal(parsed.transactions[1].closingBalance, 63518.03);
+});

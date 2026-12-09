@@ -253,17 +253,17 @@ export function DaySummaryTable({
           </div>
 
           {/* Desktop Table View */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="hidden md:block">
+            <table className="w-full table-fixed text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  <th className="py-3 pl-5 pr-3">Date</th>
-                  <th className="py-3 px-3 text-center">Txns</th>
-                  <th className="py-3 px-3 text-right">Spent (Debit)</th>
-                  <th className="py-3 px-3 text-right">Credited</th>
-                  <th className="py-3 px-3 text-right">Net Flow</th>
-                  <th className="py-3 px-3 hidden lg:table-cell w-36">Split</th>
-                  <th className="py-3 pl-3 pr-5 text-right">Closing Bal</th>
+                  <th className="w-[18%] py-3 pl-5 pr-2">Date</th>
+                  <th className="w-[12%] py-3 px-2 text-center">Txns</th>
+                  <th className="w-[15%] py-3 px-2 text-right">Spent (Debit)</th>
+                  <th className="w-[15%] py-3 px-2 text-right">Credited</th>
+                  <th className="w-[14%] py-3 px-2 text-right">Net Flow</th>
+                  <th className="hidden lg:table-cell w-[11%] py-3 px-2">Split</th>
+                  <th className="w-[15%] py-3 pl-2 pr-5 text-right">Closing Bal</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -365,16 +365,16 @@ export function DaySummaryTable({
 
                       {isExpanded && hasTxns && (
                         <tr className="bg-slate-50/70">
-                          <td colSpan={7} className="px-6 py-3 border-t border-slate-100">
-                            <div className="rounded-xl bg-white ring-1 ring-slate-200/80 divide-y divide-slate-100 overflow-hidden">
+                          <td colSpan={7} className="px-4 lg:px-6 py-3 border-t border-slate-100 max-w-0">
+                            <div className="w-full rounded-xl bg-white ring-1 ring-slate-200/80 divide-y divide-slate-100 overflow-hidden">
                               {day.transactions.map((txn) => (
                                 <button
                                   key={txn.id}
                                   type="button"
                                   onClick={() => onSelectTransaction(txn)}
-                                  className="w-full text-left flex items-center justify-between gap-4 px-4 py-2.5 text-xs hover:bg-slate-50/80 cursor-pointer"
+                                  className="w-full text-left flex items-center justify-between gap-4 px-4 py-2.5 text-xs hover:bg-slate-50/80 cursor-pointer overflow-hidden"
                                 >
-                                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                                  <div className="flex items-center gap-3 min-w-0 flex-1 w-0">
                                     <div
                                       className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${getAvatarClasses(
                                         txn.type
@@ -382,10 +382,10 @@ export function DaySummaryTable({
                                     >
                                       {getMerchantInitials(txn.merchant)}
                                     </div>
-                                    <div className="min-w-0">
-                                      <div className="flex items-center gap-2">
+                                    <div className="min-w-0 flex-1 w-0">
+                                      <div className="flex items-center gap-2 min-w-0">
                                         <span className="font-semibold text-slate-900 truncate">{txn.merchant}</span>
-                                        <span className="text-[11px] text-slate-400">
+                                        <span className="text-[11px] text-slate-400 shrink-0">
                                           {txn.channel} · {txn.category}
                                         </span>
                                       </div>

@@ -99,17 +99,17 @@ export function AllTransactionsTable({
           </div>
 
           {/* Desktop Table View */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="hidden md:block">
+            <table className="w-full table-fixed text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  <th className="py-3 pl-5 pr-3">Date</th>
-                  <th className="py-3 px-3">Merchant / Narration</th>
-                  <th className="py-3 px-3">Mode</th>
-                  <th className="py-3 px-3 hidden lg:table-cell">Ref No</th>
-                  <th className="py-3 px-3 text-right">Debit</th>
-                  <th className="py-3 px-3 text-right">Credit</th>
-                  <th className="py-3 pl-3 pr-5 text-right">Balance</th>
+                  <th className="w-[108px] py-3 pl-5 pr-2">Date</th>
+                  <th className="py-3 px-2">Merchant / Narration</th>
+                  <th className="w-[74px] py-3 px-2">Mode</th>
+                  <th className="hidden lg:table-cell w-[130px] py-3 px-2">Ref No</th>
+                  <th className="w-[112px] py-3 px-2 text-right">Debit</th>
+                  <th className="w-[112px] py-3 px-2 text-right">Credit</th>
+                  <th className="w-[122px] py-3 pl-2 pr-5 text-right">Balance</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
@@ -119,11 +119,11 @@ export function AllTransactionsTable({
                     onClick={() => onSelectTransaction(txn)}
                     className="hover:bg-slate-50/80 cursor-pointer"
                   >
-                    <td className="py-3 pl-5 pr-3 whitespace-nowrap font-medium text-slate-700 tabular-nums">
+                    <td className="py-3 pl-5 pr-2 whitespace-nowrap font-medium text-slate-700 tabular-nums">
                       {txn.displayDate}
                     </td>
-                    <td className="py-3 px-3 max-w-md">
-                      <div className="flex items-center gap-2">
+                    <td className="py-3 px-2 max-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
                         <span className="font-semibold text-slate-900 truncate">{txn.merchant}</span>
                         <span className="text-[11px] text-slate-400 shrink-0">· {txn.category}</span>
                       </div>
@@ -131,27 +131,27 @@ export function AllTransactionsTable({
                         {txn.narration}
                       </div>
                     </td>
-                    <td className="py-3 px-3 whitespace-nowrap text-xs font-medium text-slate-600">
+                    <td className="py-3 px-2 whitespace-nowrap text-xs font-medium text-slate-600 truncate">
                       {txn.channel}
                     </td>
-                    <td className="py-3 px-3 hidden lg:table-cell whitespace-nowrap font-mono text-xs text-slate-400">
+                    <td className="py-3 px-2 hidden lg:table-cell whitespace-nowrap font-mono text-xs text-slate-400 truncate">
                       {txn.refNo || "—"}
                     </td>
-                    <td className="py-3 px-3 text-right whitespace-nowrap font-semibold tabular-nums">
+                    <td className="py-3 px-2 text-right whitespace-nowrap font-semibold tabular-nums">
                       {txn.debit > 0 ? (
                         <span className="text-rose-600">-{formatINR(txn.debit)}</span>
                       ) : (
                         <span className="text-slate-300 font-normal">—</span>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-right whitespace-nowrap font-semibold tabular-nums">
+                    <td className="py-3 px-2 text-right whitespace-nowrap font-semibold tabular-nums">
                       {txn.credit > 0 ? (
                         <span className="text-emerald-600">+{formatINR(txn.credit)}</span>
                       ) : (
                         <span className="text-slate-300 font-normal">—</span>
                       )}
                     </td>
-                    <td className="py-3 pl-3 pr-5 text-right whitespace-nowrap font-medium text-slate-800 tabular-nums">
+                    <td className="py-3 pl-2 pr-5 text-right whitespace-nowrap font-medium text-slate-800 tabular-nums">
                       {txn.closingBalance !== null ? formatINR(txn.closingBalance) : "—"}
                     </td>
                   </tr>

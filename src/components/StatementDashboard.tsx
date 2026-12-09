@@ -380,7 +380,7 @@ export function StatementDashboard() {
   const debitSharePct = totalVolume > 0 ? Math.round((analytics.totalDebit / totalVolume) * 100) : 50;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f6f7f9]">
+    <div className="min-h-screen flex flex-col bg-[#f6f7f9] overflow-x-hidden">
       {/* Hidden input for merging another .txt statement */}
       <input
         ref={mergeFileInputRef}
