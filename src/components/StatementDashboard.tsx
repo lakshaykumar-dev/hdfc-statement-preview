@@ -580,20 +580,27 @@ export function StatementDashboard() {
                     </div>
 
                     <div className="book-pill inline-flex items-center p-1 text-[13px] font-medium">
-                      {(["all", "debit", "credit"] as const).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setTypeFilter(t)}
-                          className={`rounded-full px-3.5 py-1.5 transition cursor-pointer ${
-                            typeFilter === t
-                              ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-                              : "text-[var(--ink-2)]"
-                          }`}
-                        >
-                          {t === "all" ? "All" : t === "debit" ? "Spent" : "Credited"}
-                        </button>
-                      ))}
+                      {(["all", "debit", "credit"] as const).map((t) => {
+                        const active = typeFilter === t;
+                        const activeCls =
+                          t === "debit"
+                            ? "bg-[var(--neg-soft)] text-[var(--neg)]"
+                            : t === "credit"
+                            ? "bg-[var(--pos-soft)] text-[var(--pos)]"
+                            : "bg-[var(--accent-soft)] text-[var(--accent)]";
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => setTypeFilter(t)}
+                            className={`rounded-full px-3.5 py-1.5 transition cursor-pointer ${
+                              active ? activeCls : "text-[var(--ink-2)]"
+                            }`}
+                          >
+                            {t === "all" ? "All" : t === "debit" ? "Spent" : "Credited"}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <select
@@ -672,9 +679,11 @@ export function StatementDashboard() {
                         {latestTxn && (
                           <div className="mx-auto w-[62%] -mb-3 rounded-t-xl bg-[#f7f4eb] px-3 py-2 text-[#111c17] shadow-sm text-[11px] rotate-[-1.5deg]">
                             <p className="font-semibold truncate tabular-nums">
-                              {latestTxn.debit > 0
-                                ? `-${formatINR(latestTxn.debit)}`
-                                : `+${formatINR(latestTxn.credit)}`}{" "}
+                              <span className={latestTxn.debit > 0 ? "text-[#d92d3a]" : "text-[#0a7d46]"}>
+                                {latestTxn.debit > 0
+                                  ? `-${formatINR(latestTxn.debit)}`
+                                  : `+${formatINR(latestTxn.credit)}`}
+                              </span>{" "}
                               {latestTxn.merchant}
                             </p>
                             <p className="text-[10px] text-[#5b6560] truncate">
@@ -711,21 +720,25 @@ export function StatementDashboard() {
                       <div className="rounded-[20px] bg-[var(--glass-tint)] backdrop-blur-md border border-white/10 px-4 py-3.5 grid grid-cols-3 gap-2 tabular-nums relative z-10">
                         <div>
                           <span className="text-[11px] text-white/70 block">Net flow</span>
-                          <strong className="text-[15px] sm:text-[17px] font-medium text-white">
+                          <strong
+                            className={`text-[15px] sm:text-[17px] font-medium ${
+                              analytics.netFlow >= 0 ? "text-[#7ee2b8]" : "text-[#ff8f96]"
+                            }`}
+                          >
                             {analytics.netFlow > 0 ? "+" : ""}
                             {formatCompactINR(analytics.netFlow)}
                           </strong>
                         </div>
                         <div>
                           <span className="text-[11px] text-white/70 block">Credited</span>
-                          <strong className="text-[15px] sm:text-[17px] font-medium text-white">
-                            {formatCompactINR(analytics.totalCredit)}
+                          <strong className="text-[15px] sm:text-[17px] font-medium text-[#7ee2b8]">
+                            +{formatCompactINR(analytics.totalCredit)}
                           </strong>
                         </div>
                         <div className="text-right">
                           <span className="text-[11px] text-white/70 block">Spent</span>
-                          <strong className="text-[15px] sm:text-[17px] font-medium text-white">
-                            {formatCompactINR(analytics.totalDebit)}
+                          <strong className="text-[15px] sm:text-[17px] font-medium text-[#ff8f96]">
+                            -{formatCompactINR(analytics.totalDebit)}
                           </strong>
                         </div>
                       </div>
@@ -789,9 +802,13 @@ export function StatementDashboard() {
                           </span>
                         </div>
 
-                        <p className="mt-4 text-[34px] font-light leading-none tracking-tight text-[var(--ink)] tabular-nums">
+                        <p
+                          className={`mt-4 text-[34px] font-light leading-none tracking-tight tabular-nums ${
+                            analytics.netFlow >= 0 ? "text-[var(--pos)]" : "text-[var(--neg)]"
+                          }`}
+                        >
                           {netParts.sign}₹{netParts.major}
-                          <span className="text-[18px] text-[var(--ink-3)]">{netParts.minor}</span>
+                          <span className="text-[18px] opacity-65">{netParts.minor}</span>
                           <span className="block text-[13px] font-normal text-[var(--ink-3)] mt-1">
                             net across {analytics.activeDaysCount} active days
                           </span>
@@ -808,8 +825,8 @@ export function StatementDashboard() {
                           <span className="text-[var(--ink-3)]">Opening</span>
                         </div>
                         <div>
-                          <strong className="block text-[15px] font-medium text-[var(--ink)]">
-                            {formatCompactINR(analytics.avgActiveDaySpend)}
+                          <strong className="block text-[15px] font-medium text-[var(--neg)]">
+                            -{formatCompactINR(analytics.avgActiveDaySpend)}
                           </strong>
                           <span className="text-[var(--ink-3)]">Avg / day</span>
                         </div>
@@ -871,7 +888,7 @@ export function StatementDashboard() {
                               </div>
                               <span
                                 className={`text-[13px] font-medium tabular-nums shrink-0 ${
-                                  txn.credit > 0 ? "text-[var(--pos)]" : "text-[var(--ink)]"
+                                  txn.credit > 0 ? "text-[var(--pos)]" : "text-[var(--neg)]"
                                 }`}
                               >
                                 {txn.credit > 0

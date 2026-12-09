@@ -131,7 +131,15 @@ export function DailyChart({
           </span>
           {focusedDay && (
             <span className="text-[12px] text-[var(--ink-3)] tabular-nums">
-              · {focusedDay.displayDate.slice(0, 6)}: -{formatCompactINR(focusedDay.debitTotal)}
+              · {focusedDay.displayDate.slice(0, 6)}:{" "}
+              <span className="text-[var(--neg)] font-medium">
+                -{formatCompactINR(focusedDay.debitTotal)}
+              </span>
+              {focusedDay.creditTotal > 0 && (
+                <span className="ml-1.5 text-[var(--pos)] font-medium">
+                  +{formatCompactINR(focusedDay.creditTotal)}
+                </span>
+              )}
             </span>
           )}
         </div>
@@ -191,9 +199,9 @@ export function DailyChart({
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-[13px] text-[var(--ink-3)]">Spent across {chartDays.length} days</p>
-          <p className="text-[36px] sm:text-[42px] font-light leading-none tracking-[-0.02em] text-[var(--ink)] tabular-nums mt-1">
-            ₹{spentParts.major}
-            <span className="text-[20px] text-[var(--ink-3)]">{spentParts.minor}</span>
+          <p className="text-[36px] sm:text-[42px] font-light leading-none tracking-[-0.02em] text-[var(--neg)] tabular-nums mt-1">
+            -₹{spentParts.major}
+            <span className="text-[20px] text-[var(--neg)]/65">{spentParts.minor}</span>
           </p>
         </div>
 
@@ -204,14 +212,14 @@ export function DailyChart({
           </div>
           <div>
             <span className="text-[var(--ink-3)] block text-[12px]">Daily avg</span>
-            <strong className="text-[18px] font-normal text-[var(--ink)]">
-              {formatCompactINR(totals.avg)}
+            <strong className="text-[18px] font-normal text-[var(--neg)]">
+              -{formatCompactINR(totals.avg)}
             </strong>
           </div>
           <div>
             <span className="text-[var(--ink-3)] block text-[12px]">Peak day</span>
-            <strong className="text-[18px] font-normal text-[var(--pos)]">
-              {formatCompactINR(totals.peak)}
+            <strong className="text-[18px] font-normal text-[var(--neg)]">
+              -{formatCompactINR(totals.peak)}
             </strong>
           </div>
         </div>

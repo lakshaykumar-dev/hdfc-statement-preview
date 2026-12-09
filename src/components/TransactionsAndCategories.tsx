@@ -121,7 +121,7 @@ export function CategoryLimitsCard({
                       </span>
                     </span>
                     <span className="text-[13px] text-[var(--ink-3)] tabular-nums shrink-0">
-                      <strong className="font-medium text-[var(--ink)]">
+                      <strong className="font-medium text-[var(--neg)]">
                         {formatCompactINR(cat.debitTotal)}
                       </strong>{" "}
                       of {formatCompactINR(totalDebit)}
@@ -184,8 +184,8 @@ export function ChannelsCard({
           <span className="text-[13px] text-[var(--ink-3)]">{channels.length} active</span>
         </div>
 
-        <p className="mt-3 text-[28px] font-light leading-tight text-[var(--ink)] tabular-nums">
-          {formatINR(totalDebit, false)}
+        <p className="mt-3 text-[28px] font-light leading-tight text-[var(--neg)] tabular-nums">
+          -{formatINR(totalDebit, false)}
           <span className="block text-[13px] font-normal text-[var(--ink-3)] mt-0.5">
             spent across UPI, NEFT, POS & ATM
           </span>
@@ -206,9 +206,13 @@ export function ChannelsCard({
                     {ch.channel}{" "}
                     <span className="font-normal text-[var(--ink-3)]">({ch.count})</span>
                   </span>
-                  <span className="tabular-nums text-[var(--ink-2)]">
-                    {ch.debitTotal > 0 ? formatCompactINR(ch.debitTotal) : `+${formatCompactINR(ch.creditTotal)}`}
-                    <span className="ml-2 text-[var(--ink-3)]">{pct}%</span>
+                  <span className="tabular-nums font-medium">
+                    <span className={ch.debitTotal > 0 ? "text-[var(--neg)]" : "text-[var(--pos)]"}>
+                      {ch.debitTotal > 0
+                        ? `-${formatCompactINR(ch.debitTotal)}`
+                        : `+${formatCompactINR(ch.creditTotal)}`}
+                    </span>
+                    <span className="ml-2 font-normal text-[var(--ink-3)]">{pct}%</span>
                   </span>
                 </div>
                 <div className="h-[7px] w-full rounded-full bg-[var(--accent-wash)]/55 overflow-hidden">
@@ -279,8 +283,14 @@ export function WeekdayAndRecurringCard({
                   {r.merchant}{" "}
                   <span className="text-[11px] text-[var(--ink-3)]">({r.count}x)</span>
                 </span>
-                <span className="tabular-nums font-medium text-[var(--ink-2)] shrink-0">
-                  {r.totalDebit > 0 ? `-${formatCompactINR(r.totalDebit)}` : `+${formatCompactINR(r.totalCredit)}`}
+                <span
+                  className={`tabular-nums font-medium shrink-0 ${
+                    r.totalDebit > 0 ? "text-[var(--neg)]" : "text-[var(--pos)]"
+                  }`}
+                >
+                  {r.totalDebit > 0
+                    ? `-${formatCompactINR(r.totalDebit)}`
+                    : `+${formatCompactINR(r.totalCredit)}`}
                 </span>
               </div>
             ))}
@@ -357,7 +367,7 @@ export function AllTransactionsTable({
                     </div>
                     <div className="text-right shrink-0 tabular-nums">
                       {txn.debit > 0 && (
-                        <div className="text-[14px] font-medium text-[var(--ink)]">
+                        <div className="text-[14px] font-medium text-[var(--neg)]">
                           -{formatINR(txn.debit)}
                         </div>
                       )}
@@ -419,7 +429,7 @@ export function AllTransactionsTable({
                     </td>
                     <td className="py-3 px-2 text-right whitespace-nowrap tabular-nums">
                       {txn.debit > 0 ? (
-                        <span className="text-[var(--ink)]">-{formatINR(txn.debit)}</span>
+                        <span className="font-medium text-[var(--neg)]">-{formatINR(txn.debit)}</span>
                       ) : (
                         <span className="text-[var(--ink-4)]">—</span>
                       )}

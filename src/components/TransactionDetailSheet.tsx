@@ -100,7 +100,7 @@ export function TransactionDetailSheet({
             </span>
             <span
               className={`text-[26px] font-light tabular-nums ${
-                transaction.credit > 0 ? "text-[var(--pos)]" : "text-[var(--ink)]"
+                transaction.credit > 0 ? "text-[var(--pos)]" : "text-[var(--neg)]"
               }`}
             >
               {transaction.credit > 0

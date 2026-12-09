@@ -153,8 +153,12 @@ export function DaySummaryTable({
                       {day.weekday}
                     </span>
                   </span>
-                  <span className="text-[14px] font-medium text-[var(--ink)] tabular-nums">
-                    {day.debitTotal > 0 ? formatCompactINR(day.debitTotal) : "₹0"}
+                  <span
+                    className={`text-[14px] font-medium tabular-nums ${
+                      day.debitTotal > 0 ? "text-[var(--neg)]" : "text-[var(--ink-3)]"
+                    }`}
+                  >
+                    {day.debitTotal > 0 ? `-${formatCompactINR(day.debitTotal)}` : "₹0"}
                   </span>
                 </div>
                 <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -215,14 +219,14 @@ export function DaySummaryTable({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pb-4 border-b border-[var(--line)] tabular-nums">
           <div>
             <span className="text-[12px] text-[var(--ink-3)] block">Spent</span>
-            <strong className="text-[19px] font-normal text-[var(--ink)]">
-              {formatINR(activeSummary.spent)}
+            <strong className="text-[19px] font-normal text-[var(--neg)]">
+              -{formatINR(activeSummary.spent)}
             </strong>
           </div>
           <div>
             <span className="text-[12px] text-[var(--ink-3)] block">Credited</span>
-            <strong className="text-[19px] font-normal text-[var(--ink)]">
-              {formatINR(activeSummary.credited)}
+            <strong className="text-[19px] font-normal text-[var(--pos)]">
+              +{formatINR(activeSummary.credited)}
             </strong>
           </div>
           <div>
@@ -257,8 +261,10 @@ export function DaySummaryTable({
                   <span className="font-medium">
                     {day.displayDate} · {day.weekday}
                   </span>
-                  <span className="tabular-nums">
-                    {day.debitTotal > 0 && <span className="mr-3">-{formatINR(day.debitTotal)}</span>}
+                  <span className="tabular-nums font-medium">
+                    {day.debitTotal > 0 && (
+                      <span className="mr-3 text-[var(--neg)]">-{formatINR(day.debitTotal)}</span>
+                    )}
                     {day.creditTotal > 0 && (
                       <span className="text-[var(--pos)]">+{formatINR(day.creditTotal)}</span>
                     )}
@@ -298,7 +304,7 @@ export function DaySummaryTable({
 
                         <div className="text-right shrink-0 tabular-nums">
                           {txn.debit > 0 && (
-                            <span className="text-[15px] font-normal text-[var(--ink)] block">
+                            <span className="text-[15px] font-medium text-[var(--neg)] block">
                               -{formatINR(txn.debit)}
                             </span>
                           )}
