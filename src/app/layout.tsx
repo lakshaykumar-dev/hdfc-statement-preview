@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Fraunces, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
   subsets: ["latin"],
+  weight: ["300", "400", "500", "600"],
 });
 
 const geistMono = Geist_Mono({
@@ -13,14 +14,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "HDFC Statement Preview — Day-Wise Credit & Debit Analyzer",
+  title: "HDFC Book — Day-Wise Statement Preview",
   description:
     "100% private, offline-ready web app & PWA to preview HDFC Bank .txt statements and analyze day-wise spent, credit, debit, and closing balances.",
-  applicationName: "HDFC Statement Preview",
+  applicationName: "HDFC Book",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
-    title: "HDFC Preview",
+    statusBarStyle: "default",
+    title: "HDFC Book",
   },
   formatDetection: {
     telephone: false,
@@ -35,16 +36,16 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#09090b",
+  themeColor: "#0a7a55",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${fraunces.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#fafafa] text-zinc-950 font-sans selection:bg-zinc-900 selection:text-white">
+      <body className="min-h-full flex flex-col font-serif">
         {children}
       </body>
     </html>

@@ -14,12 +14,6 @@ import {
 } from "lucide-react";
 import { SAMPLE_STATEMENTS, type SampleStatementPreset } from "@/lib/sampleStatements";
 import type { SavedStatementEntry } from "@/lib/savedStatements";
-import { AnimatedContent } from "./reactbits/AnimatedContent";
-import { BlurText } from "./reactbits/BlurText";
-import { ClickSpark } from "./reactbits/ClickSpark";
-import { ShinyText } from "./reactbits/ShinyText";
-import { SpotlightCard } from "./reactbits/SpotlightCard";
-import { Squares } from "./reactbits/Squares";
 
 interface StatementDropzoneProps {
   onLoadText: (rawText: string, filename: string) => void;
@@ -76,253 +70,223 @@ export function StatementDropzone({
   };
 
   return (
-    <div className="relative isolate overflow-hidden">
-      {/* Subtle React Bits Squares Background */}
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-[420px] -z-10"
-        style={{
-          maskImage: "radial-gradient(ellipse 80% 70% at 50% 25%, black 20%, transparent 100%)",
-          WebkitMaskImage: "radial-gradient(ellipse 80% 70% at 50% 25%, black 20%, transparent 100%)",
-        }}
-      >
-        <Squares squareSize={40} />
+    <div className="mx-auto w-full max-w-2xl px-2 sm:px-4 pt-4 pb-12 sm:py-10 space-y-6">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3.5 py-1 text-[12px] font-medium text-[var(--accent)]">
+            <Lock className="h-3.5 w-3.5" />
+            100% private · parsed locally in browser
+          </span>
+          {canInstall && onInstallClick && (
+            <button
+              type="button"
+              onClick={onInstallClick}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[12px] font-medium text-white hover:bg-[var(--accent-press)] transition cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Install app
+            </button>
+          )}
+        </div>
+
+        <h1 className="text-[36px] sm:text-[50px] font-light tracking-[-0.025em] leading-[1.08] text-[var(--ink)]">
+          Entire HDFC statement, day by day.
+        </h1>
+
+        <p className="text-[15px] sm:text-[16px] text-[var(--ink-3)] leading-relaxed max-w-xl">
+          Open the <span className="font-mono text-[13px] text-[var(--ink)]">.txt</span> export from HDFC NetBanking
+          to see daily spent, credit, debit, spending calendar heatmaps, and closing balances.
+        </p>
       </div>
 
-      <div className="mx-auto w-full max-w-2xl px-4 pt-7 pb-14 sm:py-14 space-y-6">
-        {/* Editorial Hero */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200/90 bg-white/90 px-3 py-1 text-[11px] font-semibold tracking-wide uppercase backdrop-blur-xs">
-              <Lock className="h-3 w-3 text-emerald-600" />
-              <ShinyText text="On-device · Zero upload · Offline PWA" />
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-[20px] bg-[var(--neg-soft)] px-4 py-3.5 text-[13px] text-[var(--neg)]"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-semibold">Could not read that file</p>
+            <p className="mt-0.5 opacity-90">{error}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Main Book Card */}
+      <div className="book-card p-5 sm:p-6 space-y-4">
+        <div className="inline-grid grid-cols-2 rounded-full bg-[var(--inset)] p-1 text-[13px] font-medium w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setInputMode("file")}
+            className={`rounded-full px-5 py-2 transition cursor-pointer ${
+              inputMode === "file"
+                ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                : "text-[var(--ink-3)] hover:text-[var(--ink)]"
+            }`}
+          >
+            Open .txt file
+          </button>
+          <button
+            type="button"
+            onClick={() => setInputMode("paste")}
+            className={`rounded-full px-5 py-2 transition cursor-pointer ${
+              inputMode === "paste"
+                ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                : "text-[var(--ink-3)] hover:text-[var(--ink)]"
+            }`}
+          >
+            Paste text
+          </button>
+        </div>
+
+        {inputMode === "file" ? (
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            className={`rounded-[20px] border border-dashed px-5 py-9 sm:py-11 text-center transition cursor-pointer ${
+              isDragging
+                ? "border-[var(--accent)] bg-[var(--accent-soft)]/50"
+                : "border-[var(--line)] bg-[var(--inset)]/60 hover:bg-[var(--inset)]"
+            }`}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".txt,.csv,.tsv,text/plain,text/csv"
+              onChange={handleFileChange}
+              className="hidden"
+              aria-label="Upload HDFC bank statement text file"
+            />
+            <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-[14px] bg-[var(--accent)] text-white">
+              <Upload className="h-5 w-5" />
+            </div>
+            <p className="text-[16px] font-medium text-[var(--ink)]">
+              Drop your HDFC <span className="font-mono">.txt</span> file here
+            </p>
+            <p className="mt-1 text-[13px] text-[var(--ink-3)]">
+              Supports fixed-width, comma, tab & pipe-delimited exports
+            </p>
+            <span className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-press)] px-5 py-2.5 text-[13px] font-medium text-white transition">
+              <FileText className="h-3.5 w-3.5" />
+              Browse files
             </span>
-            {canInstall && onInstallClick && (
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <textarea
+              id="raw-statement-textarea"
+              rows={7}
+              value={pastedText}
+              onChange={(e) => setPastedText(e.target.value)}
+              placeholder="Paste your HDFC statement rows here..."
+              className="w-full rounded-[18px] bg-[var(--inset)] p-4 font-mono text-[12px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+            />
+            <button
+              type="button"
+              onClick={handleParsePaste}
+              disabled={!pastedText.trim()}
+              className="w-full rounded-full bg-[var(--accent)] hover:bg-[var(--accent-press)] py-3 text-[14px] font-medium text-white disabled:opacity-40 cursor-pointer"
+            >
+              Analyze statement
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Saved On This Device (Opt-in) */}
+      {savedStatements.length > 0 && onOpenSaved && (
+        <div className="book-card overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-3 border-b border-[var(--line)]">
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--ink-3)]">
+              <History className="h-3.5 w-3.5" />
+              Saved on this device ({savedStatements.length})
+            </span>
+            {onClearAllSaved && (
               <button
                 type="button"
-                onClick={onInstallClick}
-                className="inline-flex items-center gap-1 rounded-full bg-zinc-950 px-3 py-1 text-[11px] font-semibold text-white hover:bg-zinc-800 transition cursor-pointer"
+                onClick={onClearAllSaved}
+                className="text-[12px] font-medium text-[var(--neg)] hover:underline cursor-pointer"
               >
-                <Download className="h-3 w-3" />
-                Install App
+                Clear all
               </button>
             )}
           </div>
-
-          <h1 className="text-[28px] sm:text-4xl font-bold tracking-[-0.03em] text-zinc-950 leading-[1.12]">
-            <BlurText text="Your HDFC statement, distilled day by day." delay={38} />
-          </h1>
-
-          <p className="text-sm sm:text-[15px] text-zinc-600 leading-relaxed max-w-xl">
-            Drop the <span className="font-mono text-[13px] font-medium text-zinc-900">.txt</span> export from HDFC
-            NetBanking to inspect daily spent, credit, debit, payment modes, and running balances.
-          </p>
-        </div>
-
-        {error && (
-          <AnimatedContent distance={10} duration={0.28}>
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-2xl bg-rose-50 px-4 py-3.5 text-xs sm:text-sm text-rose-900 border border-rose-200/80"
-            >
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
-              <div>
-                <p className="font-semibold">Could not read that file</p>
-                <p className="mt-0.5 text-rose-700">{error}</p>
-              </div>
-            </div>
-          </AnimatedContent>
-        )}
-
-        {/* Main Studio Upload Card */}
-        <AnimatedContent delay={0.08} distance={14}>
-          <SpotlightCard
-            spotlightColor="rgba(24, 24, 27, 0.05)"
-            className="rounded-3xl bg-white p-4 sm:p-6 border border-zinc-200/90 shadow-[0_14px_40px_-16px_rgba(9,9,11,0.12)] space-y-4"
-          >
-            <div className="grid grid-cols-2 rounded-xl bg-zinc-100 p-1 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setInputMode("file")}
-                className={`rounded-lg py-2 transition cursor-pointer ${
-                  inputMode === "file" ? "bg-white text-zinc-950 shadow-xs" : "text-zinc-500 hover:text-zinc-800"
-                }`}
-              >
-                Open .txt File
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputMode("paste")}
-                className={`rounded-lg py-2 transition cursor-pointer ${
-                  inputMode === "paste" ? "bg-white text-zinc-950 shadow-xs" : "text-zinc-500 hover:text-zinc-800"
-                }`}
-              >
-                Paste Text
-              </button>
-            </div>
-
-            {inputMode === "file" ? (
-              <ClickSpark sparkColor="#18181b" sparkRadius={22} sparkCount={8}>
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDragging(true);
-                  }}
-                  onDragLeave={() => setIsDragging(false)}
-                  onDrop={handleDrop}
-                  onClick={() => fileInputRef.current?.click()}
-                  className={`group rounded-2xl border border-dashed px-5 py-9 sm:py-11 text-center transition cursor-pointer ${
-                    isDragging
-                      ? "border-zinc-950 bg-zinc-100/80"
-                      : "border-zinc-300 bg-zinc-50/70 active:bg-zinc-100 sm:hover:border-zinc-400 sm:hover:bg-zinc-50"
-                  }`}
+          <div className="divide-y divide-[var(--line)]">
+            {savedStatements.map((entry) => (
+              <div key={entry.id} className="flex items-center justify-between gap-2 px-5 py-3">
+                <button
+                  type="button"
+                  onClick={() => onOpenSaved(entry)}
+                  className="min-w-0 flex-1 text-left cursor-pointer"
                 >
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".txt,.csv,.tsv,text/plain,text/csv"
-                    onChange={handleFileChange}
-                    className="hidden"
-                    aria-label="Upload HDFC bank statement text file"
-                  />
-                  <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-950 text-white shadow-sm transition-transform group-hover:scale-105">
-                    <Upload className="h-5 w-5" />
-                  </div>
-                  <p className="text-sm sm:text-base font-semibold text-zinc-950">
-                    Tap to select HDFC <span className="font-mono">.txt</span> file
+                  <p className="text-[14px] font-medium text-[var(--ink)] truncate">{entry.filename}</p>
+                  <p className="text-[12px] text-[var(--ink-3)]">
+                    {entry.transactionCount} entries · Saved {entry.savedAt.slice(0, 10)}
                   </p>
-                  <p className="mt-1 text-xs text-zinc-500">
-                    Fixed-width, comma, tab & pipe-delimited exports supported
-                  </p>
-                  <span className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-white">
-                    <FileText className="h-3.5 w-3.5" />
-                    Browse Files
-                  </span>
-                </div>
-              </ClickSpark>
-            ) : (
-              <div className="space-y-3">
-                <textarea
-                  id="raw-statement-textarea"
-                  rows={7}
-                  value={pastedText}
-                  onChange={(e) => setPastedText(e.target.value)}
-                  placeholder="Paste your HDFC statement rows here..."
-                  className="w-full rounded-2xl border border-zinc-200 bg-zinc-50 p-3.5 font-mono text-xs text-zinc-800 placeholder:text-zinc-400 focus:border-zinc-400 focus:bg-white focus:outline-none"
-                />
-                <ClickSpark sparkColor="#ffffff" sparkRadius={20}>
+                </button>
+                {onDeleteSaved && (
                   <button
                     type="button"
-                    onClick={handleParsePaste}
-                    disabled={!pastedText.trim()}
-                    className="w-full rounded-xl bg-zinc-950 py-3 text-sm font-semibold text-white hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                    onClick={() => onDeleteSaved(entry.id)}
+                    aria-label={`Delete ${entry.filename}`}
+                    className="rounded-full p-1.5 text-[var(--ink-3)] hover:bg-[var(--neg-soft)] hover:text-[var(--neg)] cursor-pointer"
                   >
-                    Analyze Statement
-                  </button>
-                </ClickSpark>
-              </div>
-            )}
-          </SpotlightCard>
-        </AnimatedContent>
-
-        {/* Saved On This Device (Opt-in) */}
-        {savedStatements.length > 0 && onOpenSaved && (
-          <AnimatedContent delay={0.12} distance={12}>
-            <div className="rounded-2xl bg-white border border-zinc-200/80 overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-100">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                  <History className="h-3.5 w-3.5" />
-                  Saved On Device ({savedStatements.length})
-                </span>
-                {onClearAllSaved && (
-                  <button
-                    type="button"
-                    onClick={onClearAllSaved}
-                    className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
-                  >
-                    Clear All
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 )}
               </div>
-              <div className="divide-y divide-zinc-100">
-                {savedStatements.map((entry) => (
-                  <div key={entry.id} className="flex items-center justify-between gap-2 px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => onOpenSaved(entry)}
-                      className="min-w-0 flex-1 text-left cursor-pointer"
-                    >
-                      <p className="text-sm font-semibold text-zinc-900 truncate">{entry.filename}</p>
-                      <p className="text-[11px] text-zinc-500">
-                        {entry.transactionCount} transactions · Saved {entry.savedAt.slice(0, 10)}
-                      </p>
-                    </button>
-                    {onDeleteSaved && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteSaved(entry.id)}
-                        aria-label={`Delete ${entry.filename}`}
-                        className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </AnimatedContent>
-        )}
-
-        {/* Sample Statements */}
-        <AnimatedContent delay={0.16} distance={12}>
-          <div className="space-y-2">
-            <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-              Try a Sample Statement
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {SAMPLE_STATEMENTS.map((preset) => (
-                <SpotlightCard
-                  key={preset.id}
-                  spotlightColor="rgba(24, 24, 27, 0.06)"
-                  className="rounded-2xl bg-white border border-zinc-200/85 hover:border-zinc-300 transition"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleLoadSample(preset)}
-                    className="flex w-full items-start justify-between gap-3 p-4 text-left cursor-pointer"
-                  >
-                    <div className="min-w-0 space-y-1">
-                      <p className="text-sm font-semibold text-zinc-950">{preset.label}</p>
-                      <p className="text-xs text-zinc-500 leading-relaxed">{preset.description}</p>
-                    </div>
-                    <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-400 mt-0.5" />
-                  </button>
-                </SpotlightCard>
-              ))}
-            </div>
+            ))}
           </div>
-        </AnimatedContent>
-
-        {/* Collapsible How-to Guide */}
-        <div className="rounded-2xl bg-white border border-zinc-200/80 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowHowTo((v) => !v)}
-            className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-semibold text-zinc-600 cursor-pointer"
-          >
-            <span>How to download .txt from HDFC NetBanking</span>
-            <ChevronRight
-              className={`h-4 w-4 text-zinc-400 transition-transform ${showHowTo ? "rotate-90" : ""}`}
-            />
-          </button>
-          {showHowTo && (
-            <div className="border-t border-zinc-100 px-4 py-3 text-xs text-zinc-600 space-y-1.5 leading-relaxed">
-              <p>1. Open HDFC NetBanking → Accounts → Enquire → A/c Statement.</p>
-              <p>2. Pick your account and date range.</p>
-              <p>3. Choose format: Text or Delimited (.txt), download, and open here.</p>
-            </div>
-          )}
         </div>
+      )}
+
+      {/* Sample Statements */}
+      <div className="space-y-2.5">
+        <p className="px-1 text-[13px] text-[var(--ink-3)]">Try a sample book</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {SAMPLE_STATEMENTS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => handleLoadSample(preset)}
+              className="book-card book-card-hover p-4 text-left flex items-start justify-between gap-3 cursor-pointer"
+            >
+              <div className="min-w-0 space-y-1">
+                <p className="text-[15px] font-medium text-[var(--ink)]">{preset.label}</p>
+                <p className="text-[12px] text-[var(--ink-3)] leading-relaxed">{preset.description}</p>
+              </div>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--inset)] text-[var(--ink)]">
+                <ArrowUpRight className="h-4 w-4" />
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Collapsible How-to Guide */}
+      <div className="book-card overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowHowTo((v) => !v)}
+          className="flex w-full items-center justify-between px-5 py-3.5 text-left text-[13px] font-medium text-[var(--ink-2)] cursor-pointer"
+        >
+          <span>How to download .txt from HDFC NetBanking</span>
+          <ChevronRight
+            className={`h-4 w-4 text-[var(--ink-3)] transition-transform ${showHowTo ? "rotate-90" : ""}`}
+          />
+        </button>
+        {showHowTo && (
+          <div className="border-t border-[var(--line)] px-5 py-3.5 text-[13px] text-[var(--ink-3)] space-y-1.5 leading-relaxed">
+            <p>1. Open HDFC NetBanking → Accounts → Enquire → A/c Statement.</p>
+            <p>2. Pick your account and date range.</p>
+            <p>3. Choose format: Text or Delimited (.txt), download, and open here.</p>
+          </div>
+        )}
       </div>
     </div>
   );

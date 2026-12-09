@@ -3,27 +3,31 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  AlertTriangle,
   Bookmark,
   BookmarkCheck,
+  Calendar,
+  Camera,
   Check,
+  Clock,
   Copy,
   Download,
   FilePlus2,
   FileSpreadsheet,
-  Filter,
   FolderOpen,
-  Info,
-  Landmark,
-  Layers,
-  List,
-  PieChart,
+  History,
+  Home,
+  LayoutGrid,
+  Moon,
+  PiggyBank,
+  Plus,
   Printer,
   Search,
+  Settings,
   Share,
   SlidersHorizontal,
   Smartphone,
-  Target,
+  Sun,
+  Trash2,
   WifiOff,
   X,
 } from "lucide-react";
@@ -32,6 +36,7 @@ import {
   buildStatementAnalytics,
   buildTextSummary,
   dailySummaryToCsv,
+  formatCompactINR,
   formatINR,
   mergeUniqueTransactions,
   transactionsToCsv,
@@ -47,18 +52,23 @@ import {
   subscribeLocalPrefs,
   type SavedStatementEntry,
 } from "@/lib/savedStatements";
+import { getCategoryColor, splitINRParts } from "@/lib/categoryTheme";
+import { getMerchantInitials } from "@/lib/merchantAvatar";
 import type { ParsedStatement, ParsedTransaction, TransactionCategory } from "@/lib/types";
 import { usePwaState } from "./PwaManager";
 import { StatementDropzone } from "./StatementDropzone";
 import { DailyChart } from "./DailyChart";
+import { SpendingCalendarCard } from "./SpendingCalendarCard";
 import { DaySummaryTable } from "./DaySummaryTable";
-import { AllTransactionsTable, CategoryInsights } from "./TransactionsAndCategories";
+import {
+  AllTransactionsTable,
+  CategoryLimitsCard,
+  ChannelsCard,
+  WeekdayAndRecurringCard,
+} from "./TransactionsAndCategories";
 import { TransactionDetailSheet } from "./TransactionDetailSheet";
-import { AnimatedContent } from "./reactbits/AnimatedContent";
-import { CountUp } from "./reactbits/CountUp";
-import { SpotlightCard } from "./reactbits/SpotlightCard";
 
-type ActiveTab = "daily" | "transactions" | "insights";
+type ActiveTab = "overview" | "days" | "ledger" | "settings";
 
 export function StatementDashboard() {
   const mergeFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -74,21 +84,17 @@ export function StatementDashboard() {
   const [typeFilter, setTypeFilter] = useState<"all" | "debit" | "credit">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [channelFilter, setChannelFilter] = useState<string>("all");
-  const [minAmountFilter, setMinAmountFilter] = useState<number>(0);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
   // UI & Preferences
-  const [activeTab, setActiveTab] = useState<ActiveTab>("daily");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
   const [includeEmptyDays, setIncludeEmptyDays] = useState(false);
-  const [expandedDates, setExpandedDates] = useState<Set<string>>(new Set());
   const [selectedDateISO, setSelectedDateISO] = useState<string | null>(null);
   const [selectedTxn, setSelectedTxn] = useState<ParsedTransaction | null>(null);
-  const [showParseDetails, setShowParseDetails] = useState(false);
-  const [showMobileFilterSheet, setShowMobileFilterSheet] = useState(false);
   const [showExportSheet, setShowExportSheet] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
 
-  // Opt-in local persistence & daily spend limit
   const savedStatements = useSyncExternalStore(
     subscribeLocalPrefs,
     getSavedStatementsSnapshot,
@@ -97,7 +103,10 @@ export function StatementDashboard() {
   const dailyBudget = useSyncExternalStore(subscribeLocalPrefs, loadDailyBudget, () => null);
   const [isSavedOffline, setIsSavedOffline] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState("");
-  const [showBudgetModal, setShowBudgetModal] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -111,7 +120,6 @@ export function StatementDashboard() {
     setTypeFilter("all");
     setCategoryFilter("all");
     setChannelFilter("all");
-    setMinAmountFilter(0);
     setDateFrom("");
     setDateTo("");
   }, []);
@@ -125,12 +133,9 @@ export function StatementDashboard() {
         setParseError(null);
         setIsSavedOffline(false);
         resetFiltersOnly();
-        setActiveTab("daily");
+        setActiveTab("overview");
         setSelectedDateISO(null);
         setSelectedTxn(null);
-        const dates = parsed.transactions.map((t) => t.dateISO).sort();
-        const latest = dates[dates.length - 1];
-        setExpandedDates(latest ? new Set([latest]) : new Set());
       } catch (err) {
         setParseError(err instanceof Error ? err.message : "Failed to parse HDFC statement file.");
       }
@@ -144,9 +149,7 @@ export function StatementDashboard() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setSelectedTxn(null);
-        setShowMobileFilterSheet(false);
         setShowExportSheet(false);
-        setShowBudgetModal(false);
         return;
       }
       if (
@@ -182,7 +185,7 @@ export function StatementDashboard() {
       });
       setFilename((prev) => (prev.includes(" + ") ? prev : `${prev} + ${file.name}`));
       setIsSavedOffline(false);
-      showToast(`Merged ${addedCount} new txns (${duplicateCount} duplicates skipped)`);
+      showToast(`Merged ${addedCount} new entries (${duplicateCount} duplicates skipped)`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not merge file");
     }
@@ -194,37 +197,26 @@ export function StatementDashboard() {
     setParseError(null);
     setIsSavedOffline(true);
     resetFiltersOnly();
-    setActiveTab("daily");
-    const dates = entry.statement.transactions.map((t) => t.dateISO).sort();
-    const latest = dates[dates.length - 1];
-    setExpandedDates(latest ? new Set([latest]) : new Set());
+    setActiveTab("overview");
+    setSelectedDateISO(null);
   };
 
   const handleSaveOffline = () => {
     if (!statement) return;
     saveStatementLocally(filename, statement);
     setIsSavedOffline(true);
-    showToast("Saved on this device for offline access");
-  };
-
-  const handleDeleteSaved = (id: string) => {
-    deleteSavedStatement(id);
-  };
-
-  const handleClearAllSaved = () => {
-    clearAllSavedStatements();
+    showToast("Book saved on this device");
   };
 
   const handleResetStatement = () => {
     setStatement(null);
     setFilename("");
     setParseError(null);
-    setExpandedDates(new Set());
     setSelectedDateISO(null);
     setSelectedTxn(null);
-    setShowMobileFilterSheet(false);
     setShowExportSheet(false);
     setIsSavedOffline(false);
+    setActiveTab("overview");
   };
 
   const handleUpdateCategory = (
@@ -274,7 +266,6 @@ export function StatementDashboard() {
       if (typeFilter === "credit" && t.credit <= 0) return false;
       if (categoryFilter !== "all" && t.category !== categoryFilter) return false;
       if (channelFilter !== "all" && t.channel !== channelFilter) return false;
-      if (minAmountFilter > 0 && Math.max(t.debit, t.credit) < minAmountFilter) return false;
       if (dateFrom && t.dateISO < dateFrom) return false;
       if (dateTo && t.dateISO > dateTo) return false;
       if (q) {
@@ -283,60 +274,29 @@ export function StatementDashboard() {
       }
       return true;
     });
-  }, [
-    statement,
-    searchQuery,
-    typeFilter,
-    categoryFilter,
-    channelFilter,
-    minAmountFilter,
-    dateFrom,
-    dateTo,
-  ]);
+  }, [statement, searchQuery, typeFilter, categoryFilter, channelFilter, dateFrom, dateTo]);
 
   const analytics = useMemo(
     () => buildStatementAnalytics(filteredTransactions, { includeEmptyDays }),
     [filteredTransactions, includeEmptyDays]
   );
 
-  const advancedFilterCount =
-    (categoryFilter !== "all" ? 1 : 0) +
-    (channelFilter !== "all" ? 1 : 0) +
-    (minAmountFilter > 0 ? 1 : 0) +
-    (dateFrom !== "" ? 1 : 0) +
-    (dateTo !== "" ? 1 : 0) +
-    (includeEmptyDays ? 1 : 0);
+  const recentTransactions = useMemo(
+    () => [...filteredTransactions].reverse().slice(0, 5),
+    [filteredTransactions]
+  );
 
   const hasActiveFilters =
     searchQuery.trim() !== "" ||
     typeFilter !== "all" ||
     categoryFilter !== "all" ||
     channelFilter !== "all" ||
-    minAmountFilter > 0 ||
     dateFrom !== "" ||
     dateTo !== "";
 
-  const handleToggleDate = (dateISO: string) => {
-    setExpandedDates((prev) => {
-      const next = new Set(prev);
-      if (next.has(dateISO)) next.delete(dateISO);
-      else next.add(dateISO);
-      return next;
-    });
-  };
-
-  const handleSelectChartDate = (dateISO: string) => {
+  const handleSelectDateJump = (dateISO: string) => {
     setSelectedDateISO(dateISO);
-    setActiveTab("daily");
-    setExpandedDates((prev) => {
-      const next = new Set(prev);
-      next.add(dateISO);
-      return next;
-    });
-    const el =
-      document.getElementById(`day-row-${dateISO}`) ||
-      document.getElementById(`day-card-${dateISO}`);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setActiveTab("days");
   };
 
   const downloadCsv = (content: string, suffix: string) => {
@@ -370,16 +330,20 @@ export function StatementDashboard() {
       showToast("Daily spend limit cleared");
     } else {
       saveDailyBudget(num);
-      showToast(`Daily spend limit set to ${formatINR(num, false)}`);
+      showToast(`Daily limit set to ${formatINR(num, false)}`);
     }
-    setShowBudgetModal(false);
   };
 
-  const totalVolume = analytics.totalDebit + analytics.totalCredit;
-  const debitSharePct = totalVolume > 0 ? Math.round((analytics.totalDebit / totalVolume) * 100) : 50;
+  const heroBal = analytics.closingBalance ?? analytics.netFlow;
+  const netParts = splitINRParts(analytics.netFlow);
+  const latestTxn = filteredTransactions[filteredTransactions.length - 1];
+  const savingsRatePct =
+    analytics.totalCredit > 0
+      ? Math.round((analytics.netFlow / analytics.totalCredit) * 100)
+      : 0;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#fafafa] overflow-x-hidden">
+    <div className="min-h-screen bg-[var(--page)] p-0 sm:p-4 flex justify-center overflow-x-hidden">
       <input
         ref={mergeFileInputRef}
         type="file"
@@ -389,97 +353,814 @@ export function StatementDashboard() {
         aria-label="Merge another HDFC statement file"
       />
 
-      {/* Minimal Top App Bar */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/85 backdrop-blur-md no-print">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2.5 sm:py-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-zinc-950 text-white">
-              <Landmark className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-sm font-bold tracking-tight text-zinc-950 truncate">
-                  HDFC Preview
-                </span>
-                {pwa.isOffline && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200">
-                    <WifiOff className="h-2.5 w-2.5" />
-                    Offline
-                  </span>
-                )}
-              </div>
-              {statement && (
-                <p className="text-[11px] text-zinc-500 truncate max-w-[160px] sm:max-w-sm">
-                  {statement.metadata.accountNumber ? `A/C ${statement.metadata.accountNumber}` : filename} ·{" "}
-                  {statement.transactions.length} txns
-                </p>
-              )}
-            </div>
+      {/* Rounded App Frame (#f6f7f7) */}
+      <div className="w-full max-w-[1520px] min-h-screen sm:min-h-[calc(100vh-2rem)] bg-[var(--frame)] sm:rounded-[32px] flex flex-col md:grid md:grid-cols-[84px_minmax(0,1fr)] shadow-[0_24px_60px_-28px_rgba(17,28,23,0.18)] overflow-x-hidden">
+        {/* Desktop Left Icon Rail */}
+        <aside className="hidden md:flex flex-col items-center py-6 px-3 sticky top-0 h-screen no-print">
+          {/* Top Squircle Folder Logo */}
+          <button
+            type="button"
+            onClick={handleResetStatement}
+            title="HDFC Book Home"
+            className="flex h-11 w-11 items-center justify-center rounded-[14px] bg-gradient-to-br from-[#072e1f] to-[#0a7a55] text-white shadow-md cursor-pointer hover:scale-105 transition"
+          >
+            <FolderOpen className="h-5 w-5" />
+          </button>
+
+          {/* Nav Rail Icons */}
+          <div className="mt-10 flex flex-col gap-3">
+            {(
+              [
+                { id: "overview", label: "Overview", icon: LayoutGrid },
+                { id: "days", label: "Day-wise History", icon: Calendar },
+                { id: "ledger", label: "All Entries", icon: Home },
+                { id: "settings", label: "Settings & Export", icon: Settings },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={!statement && item.id !== "overview" && item.id !== "settings"}
+                  onClick={() => setActiveTab(item.id)}
+                  title={item.label}
+                  className={`flex h-12 w-12 items-center justify-center rounded-full transition cursor-pointer disabled:opacity-35 disabled:cursor-default ${
+                    active
+                      ? "bg-[var(--accent)] text-white shadow-md"
+                      : "text-[var(--ink-3)] hover:bg-[var(--card)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {pwa.canPromptInstall && (
-              <button
-                type="button"
-                onClick={() => void pwa.triggerInstall()}
-                className="inline-flex items-center gap-1 rounded-xl bg-zinc-100 px-2.5 py-1.5 text-xs font-semibold text-zinc-900 border border-zinc-200/80 hover:bg-zinc-200/70 cursor-pointer"
-                title="Install PWA App"
-              >
-                <Smartphone className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Install</span>
-              </button>
-            )}
+          {/* Bottom User/Account Avatar */}
+          <div className="mt-auto flex flex-col items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+              title="Toggle Light / Dark theme"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--card)] text-[var(--ink-2)] shadow-xs cursor-pointer hover:scale-105 transition"
+            >
+              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("settings")}
+              title="Book settings"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-deep)] text-white text-[13px] font-semibold ring-[3px] ring-[var(--card)] shadow-sm cursor-pointer"
+            >
+              {statement?.metadata.accountHolder
+                ? getMerchantInitials(statement.metadata.accountHolder)
+                : "HB"}
+            </button>
+          </div>
+        </aside>
 
-            {statement && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => mergeFileInputRef.current?.click()}
-                  className="hidden sm:inline-flex items-center gap-1 rounded-xl bg-zinc-100 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-200/70 cursor-pointer"
-                  title="Append another HDFC .txt statement"
-                >
-                  <FilePlus2 className="h-3.5 w-3.5" />
-                  Merge
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveOffline}
-                  className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
-                    isSavedOffline
-                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200/70"
-                  }`}
-                  title="Save statement locally on this device"
-                >
-                  {isSavedOffline ? (
-                    <BookmarkCheck className="h-3.5 w-3.5" />
-                  ) : (
-                    <Bookmark className="h-3.5 w-3.5" />
-                  )}
-                  <span className="hidden md:inline">{isSavedOffline ? "Saved" : "Save"}</span>
-                </button>
+        {/* Main Content Canvas */}
+        <main className="min-w-0 px-4 pt-4 pb-28 sm:px-6 md:py-7 md:pr-8 md:pl-2">
+          {/* Mobile Top Bar */}
+          <div className="md:hidden flex items-center justify-between mb-4 no-print">
+            <button
+              type="button"
+              onClick={handleResetStatement}
+              className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-gradient-to-br from-[#072e1f] to-[#0a7a55] text-white shadow-sm"
+              aria-label="HDFC Book Home"
+            >
+              <FolderOpen className="h-5 w-5" />
+            </button>
+
+            <div className="flex items-center gap-2">
+              {pwa.isOffline && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--warm-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--warm)]">
+                  <WifiOff className="h-3 w-3" />
+                  Offline
+                </span>
+              )}
+              {statement && (
                 <button
                   type="button"
                   onClick={() => setShowExportSheet(true)}
-                  className="inline-flex items-center gap-1 rounded-xl bg-zinc-100 px-2.5 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-200/70 cursor-pointer"
-                  title="Export & Print Options"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--card)] text-[var(--ink)] shadow-xs"
+                  aria-label="Export statement"
                 >
-                  <Download className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Export</span>
+                  <Download className="h-4 w-4" />
                 </button>
-                <button
-                  type="button"
-                  onClick={handleResetStatement}
-                  className="inline-flex items-center gap-1 rounded-xl bg-zinc-950 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 cursor-pointer"
-                >
-                  <FolderOpen className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">New</span>
-                </button>
-              </>
-            )}
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveTab("settings")}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent-deep)] text-white text-[12px] font-semibold ring-2 ring-[var(--card)]"
+                aria-label="Open settings"
+              >
+                {statement?.metadata.accountHolder
+                  ? getMerchantInitials(statement.metadata.accountHolder)
+                  : "HB"}
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+
+          {!statement && activeTab !== "settings" ? (
+            <StatementDropzone
+              onLoadText={handleLoadText}
+              error={parseError}
+              canInstall={pwa.canPromptInstall}
+              onInstallClick={() => void pwa.triggerInstall()}
+              savedStatements={savedStatements}
+              onOpenSaved={handleOpenSaved}
+              onDeleteSaved={(id) => deleteSavedStatement(id)}
+              onClearAllSaved={() => clearAllSavedStatements()}
+            />
+          ) : (
+            <div className="space-y-6">
+              {/* Top Segmented Pill Bar + Period / New Book Pill */}
+              <div className="flex flex-wrap items-center justify-between gap-3 no-print">
+                <div
+                  className={`book-pill no-scrollbar items-center p-1 gap-0.5 overflow-x-auto max-w-full ${
+                    statement ? "hidden md:inline-flex" : "inline-flex"
+                  }`}
+                >
+                  {(
+                    [
+                      { id: "overview", label: "Overview" },
+                      { id: "days", label: "History" },
+                      { id: "ledger", label: "Ledger" },
+                      { id: "settings", label: "Settings" },
+                    ] as const
+                  ).map((t) => {
+                    const active = activeTab === t.id;
+                    const disabled = !statement && t.id !== "overview" && t.id !== "settings";
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => setActiveTab(t.id)}
+                        className={`rounded-full px-4 py-1.5 text-[14px] font-medium transition whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+                          active
+                            ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                            : "text-[var(--ink-2)] hover:text-[var(--ink)]"
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {statement && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {pwa.canPromptInstall && (
+                      <button
+                        type="button"
+                        onClick={() => void pwa.triggerInstall()}
+                        className="book-pill inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium text-[var(--accent)] cursor-pointer"
+                      >
+                        <Smartphone className="h-3.5 w-3.5" />
+                        Install
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSaveOffline}
+                      className={`book-pill inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium cursor-pointer ${
+                        isSavedOffline ? "text-[var(--accent)]" : "text-[var(--ink-2)]"
+                      }`}
+                    >
+                      {isSavedOffline ? (
+                        <BookmarkCheck className="h-3.5 w-3.5" />
+                      ) : (
+                        <Bookmark className="h-3.5 w-3.5" />
+                      )}
+                      {isSavedOffline ? "Saved" : "Save"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => mergeFileInputRef.current?.click()}
+                      className="book-pill inline-flex items-center gap-1.5 px-3.5 py-2 text-[13px] font-medium text-[var(--ink-2)] cursor-pointer"
+                    >
+                      <FilePlus2 className="h-3.5 w-3.5" />
+                      Merge .txt
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetStatement}
+                      className="rounded-full bg-[var(--accent)] hover:bg-[var(--accent-press)] px-4 py-2 text-[13px] font-medium text-white transition cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      New .txt
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Editorial Fraunces Headline + Search & Filter Pills */}
+              {statement && activeTab !== "settings" && (
+                <div className="space-y-4">
+                  <h1 className="text-[32px] sm:text-[48px] font-light tracking-[-0.02em] leading-[1.08] text-[var(--ink)]">
+                    Day-wise HDFC bookkeeping.
+                  </h1>
+
+                  {/* Quick Search + Filter Bar (mirrors coffee 4 + This month + + Add) */}
+                  <div className="flex flex-wrap items-center gap-2.5 no-print">
+                    <div className="book-pill flex items-center gap-2 px-4 py-2.5 w-full sm:w-72">
+                      <Search className="h-4 w-4 text-[var(--ink-3)] shrink-0" />
+                      <input
+                        ref={searchInputRef}
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search merchant, UPI, ref"
+                        className="w-full bg-transparent text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="book-pill inline-flex items-center p-1 text-[13px] font-medium">
+                      {(["all", "debit", "credit"] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setTypeFilter(t)}
+                          className={`rounded-full px-3.5 py-1.5 transition cursor-pointer ${
+                            typeFilter === t
+                              ? "bg-[var(--accent-soft)] text-[var(--accent)]"
+                              : "text-[var(--ink-2)]"
+                          }`}
+                        >
+                          {t === "all" ? "All" : t === "debit" ? "Spent" : "Credited"}
+                        </button>
+                      ))}
+                    </div>
+
+                    <select
+                      aria-label="Filter by category"
+                      value={categoryFilter}
+                      onChange={(e) => setCategoryFilter(e.target.value)}
+                      className="book-pill px-4 py-2.5 text-[13px] font-medium text-[var(--ink)] focus:outline-none cursor-pointer"
+                    >
+                      <option value="all">All categories</option>
+                      {availableCategories.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      aria-label="Filter by payment mode"
+                      value={channelFilter}
+                      onChange={(e) => setChannelFilter(e.target.value)}
+                      className="book-pill px-4 py-2.5 text-[13px] font-medium text-[var(--ink)] focus:outline-none cursor-pointer"
+                    >
+                      <option value="all">All modes</option>
+                      {availableChannels.map((ch) => (
+                        <option key={ch} value={ch}>
+                          {ch}
+                        </option>
+                      ))}
+                    </select>
+
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={resetFiltersOnly}
+                        className="rounded-full bg-[var(--neg-soft)] px-3.5 py-2 text-[13px] font-medium text-[var(--neg)] cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ==================== OVERVIEW TAB (12-COL BENTO) ==================== */}
+              {statement && activeTab === "overview" && (
+                <div className="space-y-5">
+                  {/* Row 1: Deep Forest Hero Folder Card (5 cols) + Spending by Category (7 cols) */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                    {/* Deep Forest Hero Card */}
+                    <section className="lg:col-span-5 rounded-[26px] bg-gradient-to-br from-[#06281b] via-[#083e2a] to-[#0a6345] p-6 text-white shadow-[0_18px_44px_-18px_rgba(7,46,31,0.55)] flex flex-col justify-between relative overflow-hidden">
+                      {/* Top Bar */}
+                      <div className="flex items-start justify-between gap-2 relative z-10">
+                        <div>
+                          <p className="text-[14px] font-medium text-white/95">
+                            ✦ {statement.metadata.accountHolder || "HDFC Statement"}
+                          </p>
+                          <div className="mt-2.5 rounded-2xl bg-[var(--glass-tint)] backdrop-blur-md px-3.5 py-2 text-[12px] text-white/90 border border-white/10">
+                            {statement.metadata.accountNumber
+                              ? `A/C ${statement.metadata.accountNumber} · ${statement.transactions.length} lines`
+                              : `${filename} · ${statement.transactions.length} lines`}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowExportSheet(true)}
+                          aria-label="Export or snapshot summary"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#072e1f] shadow-md hover:scale-105 transition cursor-pointer"
+                        >
+                          <Camera className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      {/* Illustrated Emerald Ledger Folder */}
+                      <div className="my-6 relative mx-auto w-full max-w-[300px]">
+                        {/* Receipt Slip Peeking Out */}
+                        {latestTxn && (
+                          <div className="mx-auto w-[62%] -mb-3 rounded-t-xl bg-[#f7f4eb] px-3 py-2 text-[#111c17] shadow-sm text-[11px] rotate-[-1.5deg]">
+                            <p className="font-semibold truncate tabular-nums">
+                              {latestTxn.debit > 0
+                                ? `-${formatINR(latestTxn.debit)}`
+                                : `+${formatINR(latestTxn.credit)}`}{" "}
+                              {latestTxn.merchant}
+                            </p>
+                            <p className="text-[10px] text-[#5b6560] truncate">
+                              {latestTxn.displayDate} · {latestTxn.channel}
+                            </p>
+                          </div>
+                        )}
+
+                        {/* Folder Tab + Body */}
+                        <div className="flex justify-end pr-3">
+                          <div className="rounded-t-xl bg-[#20a770] px-4 py-1 text-[12px] font-medium text-white/95">
+                            {analytics.dateRangeEnd ? analytics.dateRangeEnd.slice(0, 4) : "2026"}
+                          </div>
+                        </div>
+                        <div className="rounded-[22px] bg-gradient-to-br from-[#89e0ab] via-[#3fc286] to-[#139962] p-5 text-[#082c1d] shadow-[0_18px_36px_-12px_rgba(0,0,0,0.45)] border border-white/25">
+                          <div className="flex items-start justify-between text-[11px] font-medium text-[#082c1d]/80">
+                            <div>
+                              <span className="block font-semibold text-[#082c1d]">My Finances</span>
+                              <span>closing balance</span>
+                            </div>
+                            <span className="tabular-nums">{analytics.totalTransactions} lines</span>
+                          </div>
+                          <div className="mt-3 mb-2 text-center text-[38px] sm:text-[44px] font-semibold tracking-tight leading-none text-[#062317] tabular-nums">
+                            {formatINR(heroBal, false)}
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-[#082c1d]/75">
+                            <span>{analytics.activeDaysCount} active days</span>
+                            <span>{statement.metadata.ifsc || "INR"}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Bottom Frosted 3-Stat Strip */}
+                      <div className="rounded-[20px] bg-[var(--glass-tint)] backdrop-blur-md border border-white/10 px-4 py-3.5 grid grid-cols-3 gap-2 tabular-nums relative z-10">
+                        <div>
+                          <span className="text-[11px] text-white/70 block">Net flow</span>
+                          <strong className="text-[15px] sm:text-[17px] font-medium text-white">
+                            {analytics.netFlow > 0 ? "+" : ""}
+                            {formatCompactINR(analytics.netFlow)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-white/70 block">Credited</span>
+                          <strong className="text-[15px] sm:text-[17px] font-medium text-white">
+                            {formatCompactINR(analytics.totalCredit)}
+                          </strong>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[11px] text-white/70 block">Spent</span>
+                          <strong className="text-[15px] sm:text-[17px] font-medium text-white">
+                            {formatCompactINR(analytics.totalDebit)}
+                          </strong>
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* Spending by Category (7 cols) */}
+                    <div className="lg:col-span-7">
+                      <CategoryLimitsCard
+                        categories={analytics.categoryBreakdown}
+                        totalDebit={analytics.totalDebit}
+                        onFilterCategory={(cat) => {
+                          setCategoryFilter(cat);
+                          setActiveTab("ledger");
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 2: Daily Spending Chart (8 cols) + Spending Calendar (4 cols) */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                    <div className="lg:col-span-8">
+                      <DailyChart
+                        dailySummaries={analytics.dailySummaries}
+                        selectedDateISO={selectedDateISO}
+                        onSelectDate={handleSelectDateJump}
+                        dailyBudget={dailyBudget}
+                      />
+                    </div>
+                    <div className="lg:col-span-4">
+                      <SpendingCalendarCard
+                        dailySummaries={analytics.dailySummaries}
+                        dateRangeStart={analytics.dateRangeStart}
+                        dateRangeEnd={analytics.dateRangeEnd}
+                        selectedDateISO={selectedDateISO}
+                        onSelectDate={handleSelectDateJump}
+                        onOpenHistory={() => setActiveTab("days")}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 3: Net & Savings (4 cols) + Recent Entries (4 cols) + Payment Modes (4 cols) */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 items-stretch">
+                    {/* Net Cashflow / Savings Card */}
+                    <section className="lg:col-span-4 book-card p-6 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--inset)] text-[var(--ink)]">
+                              <PiggyBank className="h-4 w-4" />
+                            </span>
+                            <h3 className="text-[17px] font-semibold text-[var(--ink)]">Net retained</h3>
+                          </div>
+                          <span
+                            className={`text-[12px] font-medium text-right ${
+                              analytics.netFlow >= 0 ? "text-[var(--pos)]" : "text-[var(--neg)]"
+                            }`}
+                          >
+                            {analytics.totalCredit > 0
+                              ? `${savingsRatePct}% of credits`
+                              : `${analytics.debitCount} debits`}
+                          </span>
+                        </div>
+
+                        <p className="mt-4 text-[34px] font-light leading-none tracking-tight text-[var(--ink)] tabular-nums">
+                          {netParts.sign}₹{netParts.major}
+                          <span className="text-[18px] text-[var(--ink-3)]">{netParts.minor}</span>
+                          <span className="block text-[13px] font-normal text-[var(--ink-3)] mt-1">
+                            net across {analytics.activeDaysCount} active days
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="mt-6 pt-3 border-t border-[var(--line)] grid grid-cols-3 gap-2 text-[12px] tabular-nums">
+                        <div>
+                          <strong className="block text-[15px] font-medium text-[var(--ink)]">
+                            {analytics.openingBalance !== null
+                              ? formatCompactINR(analytics.openingBalance)
+                              : "—"}
+                          </strong>
+                          <span className="text-[var(--ink-3)]">Opening</span>
+                        </div>
+                        <div>
+                          <strong className="block text-[15px] font-medium text-[var(--ink)]">
+                            {formatCompactINR(analytics.avgActiveDaySpend)}
+                          </strong>
+                          <span className="text-[var(--ink-3)]">Avg / day</span>
+                        </div>
+                        <div className="text-right">
+                          <strong className="block text-[15px] font-medium text-[var(--pos)]">
+                            {analytics.highestCreditDay
+                              ? formatCompactINR(analytics.highestCreditDay.creditTotal)
+                              : "—"}
+                          </strong>
+                          <span className="text-[var(--ink-3)]">Peak credit</span>
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* Recent Card */}
+                    <section className="lg:col-span-4 book-card p-6 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-4">
+                          <div className="flex items-center gap-2">
+                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--inset)] text-[var(--ink)]">
+                              <Clock className="h-4 w-4" />
+                            </span>
+                            <h3 className="text-[17px] font-semibold text-[var(--ink)]">Recent</h3>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => mergeFileInputRef.current?.click()}
+                            title="Merge another .txt statement"
+                            className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--inset)] text-[var(--ink)] hover:bg-[var(--accent-soft)] cursor-pointer"
+                          >
+                            <Plus className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        <div className="space-y-3">
+                          {recentTransactions.map((txn) => (
+                            <button
+                              key={txn.id}
+                              type="button"
+                              onClick={() => setSelectedTxn(txn)}
+                              className="w-full flex items-center justify-between gap-2.5 text-left hover:bg-[var(--inset)]/60 rounded-xl p-1 -mx-1 transition cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="text-[11px] text-[var(--ink-3)] w-11 shrink-0 tabular-nums">
+                                  {txn.displayDate.slice(0, 5)}
+                                </span>
+                                <div
+                                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--inset)] text-[10px] font-semibold text-[var(--ink)]"
+                                  style={{ borderLeft: `3px solid ${getCategoryColor(txn.category)}` }}
+                                >
+                                  {getMerchantInitials(txn.merchant)}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="text-[13px] font-medium text-[var(--ink)] truncate">
+                                    {txn.merchant}
+                                  </p>
+                                  <p className="text-[11px] text-[var(--ink-3)] truncate">{txn.category}</p>
+                                </div>
+                              </div>
+                              <span
+                                className={`text-[13px] font-medium tabular-nums shrink-0 ${
+                                  txn.credit > 0 ? "text-[var(--pos)]" : "text-[var(--ink)]"
+                                }`}
+                              >
+                                {txn.credit > 0
+                                  ? `+${formatINR(txn.credit)}`
+                                  : `-${formatINR(txn.debit)}`}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("ledger")}
+                        className="mt-4 w-full rounded-full bg-[var(--inset)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] py-2.5 text-[13px] font-medium text-[var(--ink)] transition cursor-pointer"
+                      >
+                        View all entries
+                      </button>
+                    </section>
+
+                    {/* Payment Modes Card (Goals style) */}
+                    <div className="md:col-span-2 lg:col-span-4">
+                      <ChannelsCard
+                        channels={analytics.channelBreakdown}
+                        totalDebit={analytics.totalDebit}
+                        onFilterChannel={(ch) => {
+                          setChannelFilter(ch);
+                          setActiveTab("ledger");
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 4: Weekday Rhythm + Quick Export */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    <div className="lg:col-span-7">
+                      <WeekdayAndRecurringCard
+                        weekdayStats={analytics.weekdayStats}
+                        recurringMerchants={analytics.recurringMerchants}
+                      />
+                    </div>
+                    <section className="lg:col-span-5 book-card p-6 flex flex-col justify-between space-y-4">
+                      <div>
+                        <h3 className="text-[17px] font-semibold text-[var(--ink)]">Export & limits</h3>
+                        <p className="text-[13px] text-[var(--ink-3)] mt-0.5">
+                          Download CSV reports or set your daily spend limit
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadCsv(dailySummaryToCsv(analytics.dailySummaries), "day-wise-summary")
+                          }
+                          className="rounded-2xl bg-[var(--inset)] hover:bg-[var(--accent-soft)] p-3.5 text-left transition cursor-pointer"
+                        >
+                          <FileSpreadsheet className="h-4 w-4 text-[var(--accent)] mb-1.5" />
+                          <span className="block text-[13px] font-medium text-[var(--ink)]">
+                            Day-wise CSV
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadCsv(transactionsToCsv(filteredTransactions), "categorized-ledger")
+                          }
+                          className="rounded-2xl bg-[var(--inset)] hover:bg-[var(--accent-soft)] p-3.5 text-left transition cursor-pointer"
+                        >
+                          <Download className="h-4 w-4 text-[var(--accent)] mb-1.5" />
+                          <span className="block text-[13px] font-medium text-[var(--ink)]">
+                            Ledger CSV
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopySummaryText()}
+                          className="rounded-2xl bg-[var(--inset)] hover:bg-[var(--accent-soft)] p-3.5 text-left transition cursor-pointer"
+                        >
+                          <Copy className="h-4 w-4 text-[var(--accent)] mb-1.5" />
+                          <span className="block text-[13px] font-medium text-[var(--ink)]">
+                            Copy recap
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => window.print()}
+                          className="rounded-2xl bg-[var(--inset)] hover:bg-[var(--accent-soft)] p-3.5 text-left transition cursor-pointer"
+                        >
+                          <Printer className="h-4 w-4 text-[var(--accent)] mb-1.5" />
+                          <span className="block text-[13px] font-medium text-[var(--ink)]">
+                            Print / PDF
+                          </span>
+                        </button>
+                      </div>
+                    </section>
+                  </div>
+                </div>
+              )}
+
+              {/* ==================== HISTORY / DAYS TAB ==================== */}
+              {statement && activeTab === "days" && (
+                <DaySummaryTable
+                  dailySummaries={analytics.dailySummaries}
+                  selectedDateISO={selectedDateISO}
+                  onSelectDate={setSelectedDateISO}
+                  includeEmptyDays={includeEmptyDays}
+                  onToggleEmptyDays={setIncludeEmptyDays}
+                  dailyBudget={dailyBudget}
+                  onSelectTransaction={setSelectedTxn}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                />
+              )}
+
+              {/* ==================== LEDGER TAB ==================== */}
+              {statement && activeTab === "ledger" && (
+                <AllTransactionsTable
+                  transactions={filteredTransactions}
+                  onSelectTransaction={setSelectedTxn}
+                />
+              )}
+
+              {/* ==================== SETTINGS TAB ==================== */}
+              {activeTab === "settings" && (
+                <div className="space-y-5">
+                  <h1 className="text-[32px] sm:text-[44px] font-light tracking-[-0.02em] text-[var(--ink)]">
+                    Settings & Book
+                  </h1>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Look (Light / Dark) */}
+                    <section className="book-card p-6 space-y-3">
+                      <h3 className="text-[17px] font-semibold text-[var(--ink)]">Look</h3>
+                      <p className="text-[13px] text-[var(--ink-3)]">
+                        Switch between calm daylight paper and low-glare forest dark
+                      </p>
+                      <div className="inline-grid grid-cols-2 rounded-full bg-[var(--inset)] p-1 text-[13px] font-medium w-full">
+                        <button
+                          type="button"
+                          onClick={() => setTheme("light")}
+                          className={`rounded-full py-2 transition cursor-pointer ${
+                            theme === "light"
+                              ? "bg-[var(--card)] text-[var(--ink)] shadow-xs"
+                              : "text-[var(--ink-3)]"
+                          }`}
+                        >
+                          Light
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTheme("dark")}
+                          className={`rounded-full py-2 transition cursor-pointer ${
+                            theme === "dark"
+                              ? "bg-[var(--card)] text-[var(--ink)] shadow-xs"
+                              : "text-[var(--ink-3)]"
+                          }`}
+                        >
+                          Dark
+                        </button>
+                      </div>
+                    </section>
+
+                    {/* Daily Spend Limit */}
+                    <section className="book-card p-6 space-y-3">
+                      <h3 className="text-[17px] font-semibold text-[var(--ink)]">Daily spend plan</h3>
+                      <p className="text-[13px] text-[var(--ink-3)]">
+                        Highlights days on the spending chart that exceed your daily limit
+                      </p>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          step="100"
+                          value={budgetDraft}
+                          onChange={(e) => setBudgetDraft(e.target.value)}
+                          placeholder={dailyBudget ? String(dailyBudget) : "e.g. 3000"}
+                          className="flex-1 rounded-full bg-[var(--inset)] px-4 py-2 text-[14px] text-[var(--ink)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSaveBudget}
+                          className="rounded-full bg-[var(--accent)] hover:bg-[var(--accent-press)] px-5 py-2 text-[13px] font-medium text-white cursor-pointer"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </section>
+
+                    {/* Date Range Filter */}
+                    {statement && (
+                      <section className="book-card p-6 space-y-3">
+                        <h3 className="text-[17px] font-semibold text-[var(--ink)]">Date range</h3>
+                        <p className="text-[13px] text-[var(--ink-3)]">
+                          Filter transactions between specific dates
+                        </p>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <input
+                            type="date"
+                            value={dateFrom}
+                            onChange={(e) => setDateFrom(e.target.value)}
+                            className="rounded-2xl bg-[var(--inset)] px-3 py-2 text-[13px] text-[var(--ink)]"
+                          />
+                          <input
+                            type="date"
+                            value={dateTo}
+                            onChange={(e) => setDateTo(e.target.value)}
+                            className="rounded-2xl bg-[var(--inset)] px-3 py-2 text-[13px] text-[var(--ink)]"
+                          />
+                        </div>
+                      </section>
+                    )}
+
+                    {/* Parser Mapping & Diagnostics */}
+                    {statement && (
+                      <section className="book-card p-6 space-y-3">
+                        <h3 className="text-[17px] font-semibold text-[var(--ink)]">
+                          Parser mapping ({statement.metadata.detectedFormat})
+                        </h3>
+                        {statement.columnMapping && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {Object.entries(statement.columnMapping).map(([key, colName]) => (
+                              <span
+                                key={key}
+                                className="rounded-full bg-[var(--inset)] px-3 py-1 font-mono text-[11px] text-[var(--ink-2)]"
+                              >
+                                {key} → {colName}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {statement.warnings.length > 0 && (
+                          <p className="text-[12px] text-[var(--warm)]">
+                            {statement.warnings.length} warning(s) recorded during parse.
+                          </p>
+                        )}
+                      </section>
+                    )}
+
+                    {/* Saved Local Books */}
+                    <section className="book-card p-6 space-y-3 md:col-span-2">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h3 className="text-[17px] font-semibold text-[var(--ink)]">
+                            Local saved books ({savedStatements.length})
+                          </h3>
+                          <p className="text-[13px] text-[var(--ink-3)]">
+                            Stored only in your browser localStorage for offline PWA access
+                          </p>
+                        </div>
+                        {savedStatements.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => clearAllSavedStatements()}
+                            className="rounded-full bg-[var(--neg-soft)] px-4 py-1.5 text-[12px] font-medium text-[var(--neg)] cursor-pointer"
+                          >
+                            Delete local data
+                          </button>
+                        )}
+                      </div>
+                      {savedStatements.length > 0 && (
+                        <div className="divide-y divide-[var(--line)]">
+                          {savedStatements.map((entry) => (
+                            <div key={entry.id} className="flex items-center justify-between py-2.5">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenSaved(entry)}
+                                className="text-left text-[14px] font-medium text-[var(--ink)] hover:text-[var(--accent)] cursor-pointer"
+                              >
+                                {entry.filename} ({entry.transactionCount} entries)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteSavedStatement(entry.id)}
+                                className="p-1.5 text-[var(--ink-3)] hover:text-[var(--neg)] cursor-pointer"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
 
       {/* Toast Notification */}
       <AnimatePresence>
@@ -488,455 +1169,27 @@ export function StatementDashboard() {
             initial={{ opacity: 0, y: -12, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.96 }}
-            className="fixed top-16 right-4 z-50 rounded-xl bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-white shadow-lg flex items-center gap-2 border border-zinc-800 no-print"
+            className="fixed top-5 right-5 z-50 rounded-full bg-[var(--accent-deep)] px-4 py-2 text-[13px] font-medium text-white shadow-lg flex items-center gap-2 no-print"
           >
-            <Check className="h-3.5 w-3.5 text-emerald-400" />
+            <Check className="h-3.5 w-3.5 text-[#5ad19c]" />
             <span>{toastMsg}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <main className={`flex-1 ${statement ? "pb-24 md:pb-12" : "pb-8"}`}>
-        {!statement ? (
-          <StatementDropzone
-            onLoadText={handleLoadText}
-            error={parseError}
-            canInstall={pwa.canPromptInstall}
-            onInstallClick={() => void pwa.triggerInstall()}
-            savedStatements={savedStatements}
-            onOpenSaved={handleOpenSaved}
-            onDeleteSaved={handleDeleteSaved}
-            onClearAllSaved={handleClearAllSaved}
-          />
-        ) : (
-          <div className="mx-auto max-w-5xl px-4 py-4 sm:py-6 space-y-4 sm:space-y-5">
-            {/* Print-Only Statement Header */}
-            <div className="hidden print:block border-b border-zinc-200 pb-3 mb-2">
-              <h1 className="text-lg font-bold text-zinc-950">HDFC Bank Statement Summary</h1>
-              <p className="text-xs text-zinc-600">
-                File: {filename} · Period: {analytics.dateRangeStart} to {analytics.dateRangeEnd}
-              </p>
-            </div>
-
-            {/* Diagnostics Banner */}
-            {(showParseDetails || statement.warnings.length > 0) && (
-              <div className="rounded-2xl bg-amber-50/90 p-3.5 text-xs text-amber-950 border border-amber-200/80 space-y-2 no-print">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 font-semibold">
-                    <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                    <span>Parsed as {statement.metadata.detectedFormat}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowParseDetails((v) => !v)}
-                    className="font-semibold underline cursor-pointer"
-                  >
-                    {showParseDetails ? "Hide" : "Inspect"}
-                  </button>
-                </div>
-                {showParseDetails && (
-                  <div className="space-y-1.5 pt-1">
-                    {statement.columnMapping && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {Object.entries(statement.columnMapping).map(([key, colName]) => (
-                          <span
-                            key={key}
-                            className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] border border-amber-200"
-                          >
-                            {key} → {colName}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {statement.warnings.slice(0, 4).map((w, idx) => (
-                      <p key={idx} className="font-mono text-[11px] text-amber-800">
-                        • {w}
-                      </p>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Obsidian Spotlight Hero Card */}
-            <AnimatedContent distance={14} duration={0.4}>
-              <SpotlightCard
-                spotlightColor="rgba(255, 255, 255, 0.1)"
-                className="rounded-3xl bg-gradient-to-br from-zinc-950 via-zinc-900 to-zinc-950 p-5 sm:p-7 text-white border border-zinc-800 shadow-[0_20px_50px_-15px_rgba(9,9,11,0.35)]"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-widest text-zinc-400">
-                      Closing Balance
-                    </p>
-                    <p className="mt-1.5 text-3xl sm:text-4xl font-bold tracking-tight tabular-nums">
-                      {analytics.closingBalance !== null ? (
-                        <CountUp to={analytics.closingBalance} prefix="₹" duration={0.75} />
-                      ) : (
-                        "—"
-                      )}
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl bg-white/[0.07] border border-white/10 px-3.5 py-2 text-right tabular-nums shrink-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                      Net Flow
-                    </p>
-                    <p
-                      className={`text-sm sm:text-base font-bold ${
-                        analytics.netFlow >= 0 ? "text-emerald-400" : "text-rose-400"
-                      }`}
-                    >
-                      <CountUp
-                        to={analytics.netFlow}
-                        prefix={analytics.netFlow > 0 ? "+₹" : "₹"}
-                        duration={0.75}
-                      />
-                    </p>
-                  </div>
-                </div>
-
-                <p className="mt-2 text-xs text-zinc-400 tabular-nums">
-                  Opening:{" "}
-                  <span className="font-medium text-zinc-200">
-                    {analytics.openingBalance !== null ? formatINR(analytics.openingBalance) : "—"}
-                  </span>
-                  {analytics.dateRangeStart && analytics.dateRangeEnd && (
-                    <span className="text-zinc-500">
-                      {" "}
-                      · {analytics.dateRangeStart} → {analytics.dateRangeEnd}
-                    </span>
-                  )}
-                </p>
-
-                <div className="mt-6 space-y-2.5">
-                  <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden flex">
-                    <motion.div
-                      initial={{ width: "50%" }}
-                      animate={{ width: `${debitSharePct}%` }}
-                      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-                      className="h-full bg-rose-500"
-                    />
-                    <motion.div
-                      initial={{ width: "50%" }}
-                      animate={{ width: `${100 - debitSharePct}%` }}
-                      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-                      className="h-full bg-emerald-400"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 pt-0.5">
-                    <div>
-                      <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-                        <span className="h-2 w-2 rounded-full bg-rose-500" />
-                        Spent ({analytics.debitCount})
-                      </div>
-                      <p className="text-base sm:text-lg font-bold text-white tabular-nums mt-0.5">
-                        <CountUp to={analytics.totalDebit} prefix="₹" duration={0.7} />
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <div className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
-                        <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                        Credited ({analytics.creditCount})
-                      </div>
-                      <p className="text-base sm:text-lg font-bold text-white tabular-nums mt-0.5">
-                        <CountUp to={analytics.totalCredit} prefix="₹" duration={0.7} />
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </SpotlightCard>
-            </AnimatedContent>
-
-            {/* Compact Metric Strip */}
-            <AnimatedContent delay={0.06} distance={12}>
-              <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <SpotlightCard
-                  spotlightColor="rgba(24, 24, 27, 0.04)"
-                  className="rounded-2xl bg-white px-4 py-3 border border-zinc-200/80"
-                >
-                  <p className="text-[11px] font-medium text-zinc-500">Avg / Active Day</p>
-                  <p className="mt-0.5 text-base sm:text-lg font-bold text-zinc-950 tabular-nums">
-                    {formatINR(analytics.avgActiveDaySpend, false)}
-                  </p>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">
-                    {analytics.activeDaysCount} active of {analytics.calendarDaysCount} days
-                  </p>
-                </SpotlightCard>
-
-                <SpotlightCard
-                  spotlightColor="rgba(24, 24, 27, 0.04)"
-                  className="rounded-2xl bg-white px-4 py-3 border border-zinc-200/80"
-                >
-                  <p className="text-[11px] font-medium text-zinc-500">Peak Spend Day</p>
-                  <p className="mt-0.5 text-base sm:text-lg font-bold text-rose-600 tabular-nums">
-                    {analytics.highestSpendDay ? formatINR(analytics.highestSpendDay.debitTotal, false) : "—"}
-                  </p>
-                  <p className="text-[11px] text-zinc-400 mt-0.5 truncate">
-                    {analytics.highestSpendDay ? analytics.highestSpendDay.displayDate : "No debits"}
-                  </p>
-                </SpotlightCard>
-
-                <SpotlightCard
-                  spotlightColor="rgba(24, 24, 27, 0.04)"
-                  className="col-span-2 sm:col-span-1 rounded-2xl bg-white border border-zinc-200/80 no-print"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBudgetDraft(dailyBudget ? String(dailyBudget) : "");
-                      setShowBudgetModal(true);
-                    }}
-                    className="w-full h-full px-4 py-3 text-left hover:bg-zinc-50/70 transition cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between text-[11px] font-medium text-zinc-500">
-                      <span>Daily Spend Limit</span>
-                      <Target className="h-3.5 w-3.5 text-amber-600" />
-                    </div>
-                    <p className="mt-0.5 text-base sm:text-lg font-bold text-zinc-950 tabular-nums">
-                      {dailyBudget ? formatINR(dailyBudget, false) : "Set Target"}
-                    </p>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      {dailyBudget ? "Tap to adjust chart threshold" : "Highlight high-spend days"}
-                    </p>
-                  </button>
-                </SpotlightCard>
-              </section>
-            </AnimatedContent>
-
-            {/* Search + Quick Filters */}
-            <section className="space-y-2.5 no-print">
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                  <input
-                    ref={searchInputRef}
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search merchant, UPI, ref... (press /)"
-                    className="w-full rounded-xl bg-white py-2.5 pl-9 pr-3 text-sm text-zinc-950 border border-zinc-200/90 placeholder:text-zinc-400 focus:border-zinc-950 focus:outline-none"
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowMobileFilterSheet(true)}
-                  className="md:hidden relative inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-800 border border-zinc-200/90 cursor-pointer shrink-0"
-                >
-                  <SlidersHorizontal className="h-4 w-4" />
-                  Filters
-                  {advancedFilterCount > 0 && (
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-zinc-950 text-[10px] font-bold text-white">
-                      {advancedFilterCount}
-                    </span>
-                  )}
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex rounded-xl bg-zinc-200/75 p-0.5 text-xs font-semibold">
-                  {(["all", "debit", "credit"] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setTypeFilter(t)}
-                      className={`rounded-lg px-3 py-1.5 transition cursor-pointer ${
-                        typeFilter === t ? "bg-white text-zinc-950 shadow-xs" : "text-zinc-600"
-                      }`}
-                    >
-                      {t === "all" ? "All" : t === "debit" ? "Spent" : "Credited"}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setChannelFilter((c) => (c === "UPI" ? "all" : "UPI"))}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                    channelFilter === "UPI"
-                      ? "bg-zinc-950 text-white"
-                      : "bg-white text-zinc-700 border border-zinc-200/90 hover:bg-zinc-50"
-                  }`}
-                >
-                  UPI Only
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setMinAmountFilter((m) => (m === 5000 ? 0 : 5000))}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                    minAmountFilter === 5000
-                      ? "bg-zinc-950 text-white"
-                      : "bg-white text-zinc-700 border border-zinc-200/90 hover:bg-zinc-50"
-                  }`}
-                >
-                  ≥ ₹5,000
-                </button>
-
-                <div className="hidden md:flex items-center gap-2 flex-1 flex-wrap">
-                  <div className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs border border-zinc-200/90">
-                    <Filter className="h-3.5 w-3.5 text-zinc-400" />
-                    <select
-                      aria-label="Filter by category"
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                      className="bg-transparent font-medium text-zinc-700 focus:outline-none cursor-pointer"
-                    >
-                      <option value="all">All Categories</option>
-                      {availableCategories.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <select
-                    aria-label="Filter by mode"
-                    value={channelFilter}
-                    onChange={(e) => setChannelFilter(e.target.value)}
-                    className="rounded-xl bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 border border-zinc-200/90 focus:outline-none cursor-pointer"
-                  >
-                    <option value="all">All Modes</option>
-                    {availableChannels.map((ch) => (
-                      <option key={ch} value={ch}>
-                        {ch}
-                      </option>
-                    ))}
-                  </select>
-
-                  <input
-                    type="date"
-                    aria-label="From date"
-                    value={dateFrom}
-                    onChange={(e) => setDateFrom(e.target.value)}
-                    className="rounded-xl bg-white px-2.5 py-1.5 text-xs text-zinc-700 border border-zinc-200/90 focus:outline-none"
-                  />
-                  <span className="text-xs text-zinc-400">to</span>
-                  <input
-                    type="date"
-                    aria-label="To date"
-                    value={dateTo}
-                    onChange={(e) => setDateTo(e.target.value)}
-                    className="rounded-xl bg-white px-2.5 py-1.5 text-xs text-zinc-700 border border-zinc-200/90 focus:outline-none"
-                  />
-                </div>
-
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={resetFiltersOnly}
-                    className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 border border-rose-200 cursor-pointer"
-                  >
-                    <X className="h-3 w-3" />
-                    Reset
-                  </button>
-                )}
-              </div>
-            </section>
-
-            {/* Daily Chart */}
-            <AnimatedContent delay={0.1} distance={12}>
-              <DailyChart
-                dailySummaries={analytics.dailySummaries}
-                selectedDateISO={selectedDateISO}
-                onSelectDate={handleSelectChartDate}
-                dailyBudget={dailyBudget}
-              />
-            </AnimatedContent>
-
-            {/* Desktop Shared-Layout Animated Tab Bar */}
-            <div className="hidden md:flex items-center gap-1 border-b border-zinc-200 no-print">
-              {(
-                [
-                  { id: "daily", label: `Day-wise Summary (${analytics.dailySummaries.length})`, icon: Layers },
-                  { id: "transactions", label: `Ledger (${filteredTransactions.length})`, icon: List },
-                  { id: "insights", label: "Insights", icon: PieChart },
-                ] as const
-              ).map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`relative inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${
-                      active ? "text-zinc-950" : "text-zinc-500 hover:text-zinc-800"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span>{tab.label}</span>
-                    {active && (
-                      <motion.span
-                        layoutId="desktop-tab-indicator"
-                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                        className="absolute inset-x-0 -bottom-px h-0.5 bg-zinc-950"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Active View */}
-            {activeTab === "daily" && (
-              <DaySummaryTable
-                dailySummaries={analytics.dailySummaries}
-                expandedDates={expandedDates}
-                onToggleDate={handleToggleDate}
-                onExpandAll={(dates) => setExpandedDates(new Set(dates))}
-                onCollapseAll={() => setExpandedDates(new Set())}
-                selectedDateISO={selectedDateISO}
-                includeEmptyDays={includeEmptyDays}
-                onToggleEmptyDays={setIncludeEmptyDays}
-                dailyBudget={dailyBudget}
-                onSelectTransaction={setSelectedTxn}
-              />
-            )}
-
-            {activeTab === "transactions" && (
-              <AllTransactionsTable
-                transactions={filteredTransactions}
-                onSelectTransaction={setSelectedTxn}
-              />
-            )}
-
-            {activeTab === "insights" && (
-              <CategoryInsights
-                categories={analytics.categoryBreakdown}
-                channels={analytics.channelBreakdown}
-                weekdayStats={analytics.weekdayStats}
-                recurringMerchants={analytics.recurringMerchants}
-                topMerchants={analytics.topMerchants}
-                onFilterCategory={(cat) => {
-                  setCategoryFilter(cat);
-                  setActiveTab("transactions");
-                }}
-                onFilterChannel={(ch) => {
-                  setChannelFilter(ch);
-                  setActiveTab("transactions");
-                }}
-              />
-            )}
-          </div>
-        )}
-      </main>
-
-      {/* Fixed Mobile Bottom Tab Bar with Motion Indicator */}
+      {/* Mobile Floating Liquid-Glass Bottom Dock (matches mobile reference) */}
       {statement && (
         <nav
-          aria-label="Primary mobile navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-zinc-200/90 bg-white/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] no-print"
+          aria-label="Mobile navigation"
+          className="md:hidden fixed bottom-4 inset-x-4 z-40 mx-auto max-w-sm book-glass rounded-full p-1.5 no-print"
         >
-          <div className="grid grid-cols-4 h-14 text-[11px] font-semibold">
+          <div className="grid grid-cols-4 gap-1 text-[11px] font-medium">
             {(
               [
-                { id: "daily", label: "Days", icon: Layers },
-                { id: "transactions", label: "Ledger", icon: List },
-                { id: "insights", label: "Insights", icon: PieChart },
+                { id: "overview", label: "Overview", icon: LayoutGrid },
+                { id: "days", label: "History", icon: History },
+                { id: "ledger", label: "Ledger", icon: Home },
+                { id: "settings", label: "Settings", icon: SlidersHorizontal },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -946,190 +1199,29 @@ export function StatementDashboard() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-                    active ? "text-zinc-950" : "text-zinc-400"
+                  className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-full transition cursor-pointer ${
+                    active
+                      ? "bg-[var(--card)] text-[var(--accent)] shadow-sm"
+                      : "text-[var(--ink-2)]"
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="mobile-tab-indicator"
-                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                      className="absolute top-0 h-0.5 w-8 rounded-full bg-zinc-950"
-                    />
-                  )}
                   <Icon className="h-4 w-4" />
                   <span>{item.label}</span>
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => setShowMobileFilterSheet(true)}
-              className={`relative flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-                advancedFilterCount > 0 ? "text-zinc-950" : "text-zinc-400"
-              }`}
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-              <span>Filters</span>
-            </button>
           </div>
         </nav>
       )}
 
-      {/* Mobile Slide-Up Filter & Tools Sheet */}
-      <AnimatePresence>
-        {showMobileFilterSheet && statement && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="md:hidden fixed inset-0 z-50 bg-zinc-950/45 backdrop-blur-xs flex items-end"
-            onClick={() => setShowMobileFilterSheet(false)}
-          >
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", stiffness: 360, damping: 36 }}
-              className="w-full rounded-t-3xl bg-white p-5 pb-8 space-y-4 shadow-xl max-h-[85vh] overflow-y-auto"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="mx-auto h-1 w-10 rounded-full bg-zinc-200" />
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-zinc-950">Filters & Tools</h3>
-                <button
-                  type="button"
-                  onClick={() => setShowMobileFilterSheet(false)}
-                  className="rounded-full p-1 text-zinc-400 hover:bg-zinc-100"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-600 mb-1">Category</label>
-                    <select
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                      className="w-full rounded-xl bg-zinc-50 px-3 py-2.5 text-xs text-zinc-800 border border-zinc-200"
-                    >
-                      <option value="all">All Categories</option>
-                      {availableCategories.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-600 mb-1">Mode</label>
-                    <select
-                      value={channelFilter}
-                      onChange={(e) => setChannelFilter(e.target.value)}
-                      className="w-full rounded-xl bg-zinc-50 px-3 py-2.5 text-xs text-zinc-800 border border-zinc-200"
-                    >
-                      <option value="all">All Modes</option>
-                      {availableChannels.map((ch) => (
-                        <option key={ch} value={ch}>
-                          {ch}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-600 mb-1">From</label>
-                    <input
-                      type="date"
-                      value={dateFrom}
-                      onChange={(e) => setDateFrom(e.target.value)}
-                      className="w-full rounded-xl bg-zinc-50 px-3 py-2 text-xs text-zinc-800 border border-zinc-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-600 mb-1">To</label>
-                    <input
-                      type="date"
-                      value={dateTo}
-                      onChange={(e) => setDateTo(e.target.value)}
-                      className="w-full rounded-xl bg-zinc-50 px-3 py-2 text-xs text-zinc-800 border border-zinc-200"
-                    />
-                  </div>
-                </div>
-
-                <label className="flex items-center justify-between rounded-xl bg-zinc-50 px-3.5 py-3 text-sm font-medium text-zinc-700 border border-zinc-200/80">
-                  <span>Include zero-activity days</span>
-                  <input
-                    type="checkbox"
-                    checked={includeEmptyDays}
-                    onChange={(e) => setIncludeEmptyDays(e.target.checked)}
-                    className="h-4 w-4 rounded border-zinc-300 text-zinc-950"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMobileFilterSheet(false);
-                    mergeFileInputRef.current?.click();
-                  }}
-                  className="flex w-full items-center justify-between rounded-xl bg-zinc-50 px-3.5 py-3 text-sm font-medium text-zinc-700 border border-zinc-200/80"
-                >
-                  <span>Merge another .txt statement</span>
-                  <FilePlus2 className="h-4 w-4 text-zinc-400" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowParseDetails((v) => !v);
-                    setShowMobileFilterSheet(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-xl bg-zinc-50 px-3.5 py-3 text-sm font-medium text-zinc-700 border border-zinc-200/80"
-                >
-                  <span>Parser Column Details</span>
-                  <Info className="h-4 w-4 text-zinc-400" />
-                </button>
-              </div>
-
-              <div className="flex gap-2.5 pt-2">
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetFiltersOnly();
-                      setIncludeEmptyDays(false);
-                    }}
-                    className="flex-1 rounded-xl bg-zinc-100 py-3 text-sm font-semibold text-zinc-700"
-                  >
-                    Reset All
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowMobileFilterSheet(false)}
-                  className="flex-1 rounded-xl bg-zinc-950 py-3 text-sm font-semibold text-white"
-                >
-                  Apply
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Export & Share Sheet */}
+      {/* Export & Share Modal */}
       <AnimatePresence>
         {showExportSheet && statement && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-zinc-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 no-print"
+            className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 no-print"
             onClick={() => setShowExportSheet(false)}
           >
             <motion.div
@@ -1137,16 +1229,15 @@ export function StatementDashboard() {
               animate={{ y: 0, opacity: 1, scale: 1 }}
               exit={{ y: 20, opacity: 0, scale: 0.98 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white p-5 pb-7 space-y-3 shadow-2xl border border-zinc-200/80"
+              className="w-full sm:max-w-sm rounded-t-[26px] sm:rounded-[26px] bg-[var(--card)] p-6 space-y-3 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="mx-auto h-1 w-10 rounded-full bg-zinc-200 sm:hidden" />
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-zinc-950">Export & Share</h3>
+                <h3 className="text-[18px] font-semibold text-[var(--ink)]">Export & Share</h3>
                 <button
                   type="button"
                   onClick={() => setShowExportSheet(false)}
-                  className="rounded-full p-1 text-zinc-400 hover:bg-zinc-100 cursor-pointer"
+                  className="rounded-full p-1 text-[var(--ink-3)] hover:bg-[var(--inset)] cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1158,12 +1249,12 @@ export function StatementDashboard() {
                   onClick={() =>
                     downloadCsv(dailySummaryToCsv(analytics.dailySummaries), "day-wise-summary")
                   }
-                  className="flex w-full items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3 text-left border border-zinc-200/70 hover:bg-zinc-100 cursor-pointer"
+                  className="flex w-full items-center gap-3 rounded-2xl bg-[var(--inset)] px-4 py-3 text-left hover:bg-[var(--accent-soft)] transition cursor-pointer"
                 >
-                  <FileSpreadsheet className="h-4 w-4 text-zinc-700" />
+                  <FileSpreadsheet className="h-4 w-4 text-[var(--accent)]" />
                   <div>
-                    <p className="text-sm font-semibold text-zinc-950">Day-Wise Summary CSV</p>
-                    <p className="text-[11px] text-zinc-500">Daily debit, credit, net & balance</p>
+                    <p className="text-[14px] font-medium text-[var(--ink)]">Day-wise summary CSV</p>
+                    <p className="text-[12px] text-[var(--ink-3)]">Daily debit, credit, net & balance</p>
                   </div>
                 </button>
 
@@ -1172,13 +1263,13 @@ export function StatementDashboard() {
                   onClick={() =>
                     downloadCsv(transactionsToCsv(filteredTransactions), "categorized-ledger")
                   }
-                  className="flex w-full items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3 text-left border border-zinc-200/70 hover:bg-zinc-100 cursor-pointer"
+                  className="flex w-full items-center gap-3 rounded-2xl bg-[var(--inset)] px-4 py-3 text-left hover:bg-[var(--accent-soft)] transition cursor-pointer"
                 >
-                  <Download className="h-4 w-4 text-zinc-700" />
+                  <Download className="h-4 w-4 text-[var(--accent)]" />
                   <div>
-                    <p className="text-sm font-semibold text-zinc-950">Categorized Ledger CSV</p>
-                    <p className="text-[11px] text-zinc-500">
-                      All {filteredTransactions.length} rows with merchant & category
+                    <p className="text-[14px] font-medium text-[var(--ink)]">Categorized ledger CSV</p>
+                    <p className="text-[12px] text-[var(--ink-3)]">
+                      All {filteredTransactions.length} entries with categories
                     </p>
                   </div>
                 </button>
@@ -1186,12 +1277,12 @@ export function StatementDashboard() {
                 <button
                   type="button"
                   onClick={() => void handleCopySummaryText()}
-                  className="flex w-full items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3 text-left border border-zinc-200/70 hover:bg-zinc-100 cursor-pointer"
+                  className="flex w-full items-center gap-3 rounded-2xl bg-[var(--inset)] px-4 py-3 text-left hover:bg-[var(--accent-soft)] transition cursor-pointer"
                 >
-                  <Copy className="h-4 w-4 text-zinc-700" />
+                  <Copy className="h-4 w-4 text-[var(--accent)]" />
                   <div>
-                    <p className="text-sm font-semibold text-zinc-950">Copy Text Recap</p>
-                    <p className="text-[11px] text-zinc-500">Ready to paste in Notes or WhatsApp</p>
+                    <p className="text-[14px] font-medium text-[var(--ink)]">Copy text recap</p>
+                    <p className="text-[12px] text-[var(--ink-3)]">Ready for Notes or WhatsApp</p>
                   </div>
                 </button>
 
@@ -1201,12 +1292,12 @@ export function StatementDashboard() {
                     setShowExportSheet(false);
                     setTimeout(() => window.print(), 100);
                   }}
-                  className="flex w-full items-center gap-3 rounded-2xl bg-zinc-50 px-4 py-3 text-left border border-zinc-200/70 hover:bg-zinc-100 cursor-pointer"
+                  className="flex w-full items-center gap-3 rounded-2xl bg-[var(--inset)] px-4 py-3 text-left hover:bg-[var(--accent-soft)] transition cursor-pointer"
                 >
-                  <Printer className="h-4 w-4 text-zinc-700" />
+                  <Printer className="h-4 w-4 text-[var(--accent)]" />
                   <div>
-                    <p className="text-sm font-semibold text-zinc-950">Print / Save as PDF</p>
-                    <p className="text-[11px] text-zinc-500">Clean statement summary layout</p>
+                    <p className="text-[14px] font-medium text-[var(--ink)]">Print / Save as PDF</p>
+                    <p className="text-[12px] text-[var(--ink-3)]">Clean statement report</p>
                   </div>
                 </button>
               </div>
@@ -1215,72 +1306,7 @@ export function StatementDashboard() {
         )}
       </AnimatePresence>
 
-      {/* Daily Spend Limit Modal */}
-      <AnimatePresence>
-        {showBudgetModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-zinc-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 no-print"
-            onClick={() => setShowBudgetModal(false)}
-          >
-            <motion.div
-              initial={{ y: 24, opacity: 0, scale: 0.98 }}
-              animate={{ y: 0, opacity: 1, scale: 1 }}
-              exit={{ y: 20, opacity: 0, scale: 0.98 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white p-5 pb-7 space-y-4 shadow-2xl border border-zinc-200/80"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-zinc-950">Daily Spend Limit</h3>
-                <button
-                  type="button"
-                  onClick={() => setShowBudgetModal(false)}
-                  className="rounded-full p-1 text-zinc-400 cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <p className="text-xs text-zinc-500">
-                Adds a dashed threshold line to your Daily Cash Flow chart and flags days that exceed it.
-              </p>
-              <input
-                type="number"
-                min="0"
-                step="100"
-                value={budgetDraft}
-                onChange={(e) => setBudgetDraft(e.target.value)}
-                placeholder="e.g. 3000"
-                className="w-full rounded-xl bg-zinc-50 px-3.5 py-2.5 text-sm font-semibold text-zinc-950 border border-zinc-200 focus:outline-none focus:border-zinc-950"
-              />
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBudgetDraft("");
-                    saveDailyBudget(null);
-                    setShowBudgetModal(false);
-                  }}
-                  className="flex-1 rounded-xl bg-zinc-100 py-2.5 text-xs font-semibold text-zinc-700 cursor-pointer"
-                >
-                  Clear Limit
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveBudget}
-                  className="flex-1 rounded-xl bg-zinc-950 py-2.5 text-xs font-semibold text-white cursor-pointer"
-                >
-                  Save Limit
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Transaction Detail & Re-categorize Sheet */}
+      {/* Transaction Detail & Re-categorize Modal */}
       <AnimatePresence>
         {selectedTxn && (
           <TransactionDetailSheet
@@ -1291,38 +1317,39 @@ export function StatementDashboard() {
         )}
       </AnimatePresence>
 
-      {/* iOS Add-to-Home-Screen Guide Modal */}
+      {/* iOS Add-to-Home-Screen Guide */}
       <AnimatePresence>
         {pwa.showIosGuide && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-end sm:items-center justify-center p-4"
             onClick={() => pwa.setShowIosGuide(false)}
           >
             <motion.div
               initial={{ y: 24, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 20, opacity: 0 }}
-              className="w-full max-w-sm rounded-3xl bg-white p-5 space-y-3 shadow-xl border border-zinc-200/80"
+              className="w-full max-w-sm rounded-[26px] bg-[var(--card)] p-6 space-y-3 shadow-xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-zinc-950">Install on iPhone / iPad</h3>
+                <h3 className="text-[17px] font-semibold text-[var(--ink)]">Install on iPhone / iPad</h3>
                 <button
                   type="button"
                   onClick={() => pwa.setShowIosGuide(false)}
-                  className="rounded-full p-1 text-zinc-400"
+                  className="rounded-full p-1 text-[var(--ink-3)]"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <p className="text-xs text-zinc-600 leading-relaxed">
-                1. Tap the <Share className="inline h-3.5 w-3.5 text-zinc-900" /> <strong>Share</strong> icon in Safari.
+              <p className="text-[13px] text-[var(--ink-2)] leading-relaxed">
+                1. Tap the <Share className="inline h-3.5 w-3.5 text-[var(--accent)]" />{" "}
+                <strong>Share</strong> icon in Safari.
               </p>
-              <p className="text-xs text-zinc-600 leading-relaxed">
-                2. Scroll down and tap <strong>Add to Home Screen</strong> for an offline standalone app.
+              <p className="text-[13px] text-[var(--ink-2)] leading-relaxed">
+                2. Tap <strong>Add to Home Screen</strong> for an offline standalone app.
               </p>
             </motion.div>
           </motion.div>
