@@ -65,34 +65,34 @@ export function DaySummaryTable({
     sortedDays.filter((d) => d.transactionCount > 0).every((d) => expandedDates.has(d.dateISO));
 
   return (
-    <div className="rounded-2xl bg-white ring-1 ring-slate-900/5 overflow-hidden">
+    <div className="rounded-2xl bg-white border border-zinc-200/80 overflow-hidden">
       {/* Header Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 px-4 sm:px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-zinc-100 px-4 sm:px-5 py-3.5">
         <div>
-          <h3 className="text-sm sm:text-base font-semibold text-slate-900">Day-Wise Activity</h3>
-          <p className="text-[11px] sm:text-xs text-slate-500">
+          <h3 className="text-sm sm:text-base font-semibold text-zinc-950">Day-Wise Activity</h3>
+          <p className="text-[11px] sm:text-xs text-zinc-500">
             Tap a day to expand, tap any transaction to inspect or re-tag
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 no-print">
-          <label className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200/80 cursor-pointer">
+          <label className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-zinc-50 px-2.5 py-1.5 text-xs font-medium text-zinc-600 border border-zinc-200/80 cursor-pointer">
             <input
               type="checkbox"
               checked={includeEmptyDays}
               onChange={(e) => onToggleEmptyDays(e.target.checked)}
-              className="rounded border-slate-300 text-slate-900 focus:ring-0"
+              className="rounded border-zinc-300 text-zinc-950 focus:ring-0"
             />
             Zero-activity days
           </label>
 
-          <div className="inline-flex items-center gap-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200/80">
-            <ArrowDownUp className="h-3 w-3 text-slate-400" />
+          <div className="inline-flex items-center gap-1 rounded-lg bg-zinc-50 px-2.5 py-1.5 text-xs font-medium text-zinc-700 border border-zinc-200/80">
+            <ArrowDownUp className="h-3 w-3 text-zinc-400" />
             <select
               aria-label="Sort days by"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as DaySortKey)}
-              className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+              className="bg-transparent text-xs font-medium text-zinc-700 focus:outline-none cursor-pointer"
             >
               <option value="date-desc">Newest</option>
               <option value="date-asc">Oldest</option>
@@ -108,22 +108,22 @@ export function DaySummaryTable({
                 ? onCollapseAll()
                 : onExpandAll(sortedDays.filter((d) => d.transactionCount > 0).map((d) => d.dateISO))
             }
-            className="inline-flex items-center gap-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200/80 hover:bg-slate-100 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-lg bg-zinc-50 px-2.5 py-1.5 text-xs font-medium text-zinc-700 border border-zinc-200/80 hover:bg-zinc-100 cursor-pointer"
           >
-            <ChevronsUpDown className="h-3 w-3 text-slate-400" />
+            <ChevronsUpDown className="h-3 w-3 text-zinc-400" />
             <span>{allExpanded ? "Collapse" : "Expand"}</span>
           </button>
         </div>
       </div>
 
       {sortedDays.length === 0 ? (
-        <div className="px-6 py-12 text-center text-sm text-slate-500">
+        <div className="px-6 py-12 text-center text-sm text-zinc-500">
           No days match the current filters.
         </div>
       ) : (
         <>
           {/* Mobile Grouped Banking Feed */}
-          <div className="md:hidden divide-y divide-slate-100">
+          <div className="md:hidden divide-y divide-zinc-100">
             {sortedDays.map((day) => {
               const isExpanded = expandedDates.has(day.dateISO);
               const isSelected = selectedDateISO === day.dateISO;
@@ -134,27 +134,27 @@ export function DaySummaryTable({
                 <div
                   key={day.dateISO}
                   id={`day-card-${day.dateISO}`}
-                  className={`${isSelected ? "bg-blue-50/40" : ""} ${!hasTxns ? "opacity-55" : ""}`}
+                  className={`${isSelected ? "bg-zinc-50" : ""} ${!hasTxns ? "opacity-55" : ""}`}
                 >
                   <button
                     type="button"
                     disabled={!hasTxns}
                     onClick={() => hasTxns && onToggleDate(day.dateISO)}
-                    className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left active:bg-slate-50 cursor-pointer disabled:cursor-default"
+                    className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left active:bg-zinc-50 cursor-pointer disabled:cursor-default"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       {hasTxns ? (
                         isExpanded ? (
-                          <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
+                          <ChevronDown className="h-4 w-4 text-zinc-500 shrink-0" />
                         ) : (
-                          <ChevronRight className="h-4 w-4 text-slate-300 shrink-0" />
+                          <ChevronRight className="h-4 w-4 text-zinc-300 shrink-0" />
                         )
                       ) : (
                         <span className="w-4 shrink-0" />
                       )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-semibold text-slate-900 tabular-nums">
+                          <span className="text-sm font-semibold text-zinc-950 tabular-nums">
                             {day.displayDate}
                           </span>
                           {overBudget && (
@@ -164,7 +164,7 @@ export function DaySummaryTable({
                             />
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="text-[11px] text-zinc-500 mt-0.5">
                           {day.weekday}
                           {hasTxns
                             ? ` · ${day.transactionCount} txn${day.transactionCount === 1 ? "" : "s"}`
@@ -188,19 +188,19 @@ export function DaySummaryTable({
                         </div>
                       )}
                       {day.debitTotal === 0 && day.creditTotal === 0 && (
-                        <div className="text-xs text-slate-400">₹0.00</div>
+                        <div className="text-xs text-zinc-400">₹0.00</div>
                       )}
                     </div>
                   </button>
 
                   {isExpanded && hasTxns && (
-                    <div className="bg-slate-50/70 border-t border-slate-100 divide-y divide-slate-100/90">
+                    <div className="bg-zinc-50/70 border-t border-zinc-100 divide-y divide-zinc-100/90">
                       {day.transactions.map((txn) => (
                         <button
                           key={txn.id}
                           type="button"
                           onClick={() => onSelectTransaction(txn)}
-                          className="w-full text-left px-4 py-3 flex items-start gap-3 cursor-pointer active:bg-slate-100/70"
+                          className="w-full text-left px-4 py-3 flex items-start gap-3 cursor-pointer active:bg-zinc-100/70"
                         >
                           <div
                             className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${getAvatarClasses(
@@ -213,10 +213,10 @@ export function DaySummaryTable({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <p className="text-xs font-semibold text-slate-900 truncate">
+                                <p className="text-xs font-semibold text-zinc-950 truncate">
                                   {txn.merchant}
                                 </p>
-                                <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                                <p className="text-[11px] text-zinc-500 mt-0.5 truncate">
                                   {txn.channel} · {txn.category}
                                 </p>
                               </div>
@@ -232,14 +232,14 @@ export function DaySummaryTable({
                                   </div>
                                 )}
                                 {txn.closingBalance !== null && (
-                                  <div className="text-[10px] text-slate-400 mt-0.5">
+                                  <div className="text-[10px] text-zinc-400 mt-0.5">
                                     {formatINR(txn.closingBalance)}
                                   </div>
                                 )}
                               </div>
                             </div>
 
-                            <p className="mt-1 font-mono text-[10px] text-slate-400 truncate">
+                            <p className="mt-1 font-mono text-[10px] text-zinc-400 truncate">
                               {txn.narration}
                             </p>
                           </div>
@@ -256,7 +256,7 @@ export function DaySummaryTable({
           <div className="hidden md:block">
             <table className="w-full table-fixed text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <tr className="border-b border-zinc-100 bg-zinc-50/70 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
                   <th className="w-[18%] py-3 pl-5 pr-2">Date</th>
                   <th className="w-[12%] py-3 px-2 text-center">Txns</th>
                   <th className="w-[15%] py-3 px-2 text-right">Spent (Debit)</th>
@@ -266,7 +266,7 @@ export function DaySummaryTable({
                   <th className="w-[15%] py-3 pl-2 pr-5 text-right">Closing Bal</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
+              <tbody className="divide-y divide-zinc-100 text-sm">
                 {sortedDays.map((day) => {
                   const isExpanded = expandedDates.has(day.dateISO);
                   const isSelected = selectedDateISO === day.dateISO;
@@ -281,65 +281,68 @@ export function DaySummaryTable({
                         id={`day-row-${day.dateISO}`}
                         onClick={() => hasTxns && onToggleDate(day.dateISO)}
                         className={`transition-colors ${
-                          hasTxns ? "cursor-pointer hover:bg-slate-50/80" : "opacity-55"
-                        } ${isSelected ? "bg-blue-50/50" : isExpanded ? "bg-slate-50/50" : ""}`}
+                          hasTxns ? "cursor-pointer hover:bg-zinc-50/80" : "opacity-55"
+                        } ${isSelected ? "bg-zinc-100/70" : isExpanded ? "bg-zinc-50/60" : ""}`}
                       >
-                        <td className="py-3.5 pl-5 pr-3 whitespace-nowrap">
+                        <td className="py-3.5 pl-5 pr-2 whitespace-nowrap">
                           <div className="flex items-center gap-2">
                             {hasTxns ? (
                               isExpanded ? (
-                                <ChevronDown className="h-4 w-4 text-slate-500 shrink-0" />
+                                <ChevronDown className="h-4 w-4 text-zinc-500 shrink-0" />
                               ) : (
-                                <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
+                                <ChevronRight className="h-4 w-4 text-zinc-400 shrink-0" />
                               )
                             ) : (
                               <span className="w-4 shrink-0" />
                             )}
-                            <div>
-                              <div className="flex items-center gap-1.5 font-semibold text-slate-900 tabular-nums">
-                                <span>{day.displayDate}</span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 font-semibold text-zinc-950 tabular-nums">
+                                <span className="truncate">{day.displayDate}</span>
                                 {overBudget && (
                                   <span
-                                    className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+                                    className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"
                                     title="Exceeded daily spend limit"
-                                  >
-                                    Over limit
-                                  </span>
+                                  />
                                 )}
                               </div>
-                              <div className="text-[11px] text-slate-400">{day.weekday}</div>
+                              <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+                                <span>{day.weekday}</span>
+                                {overBudget && (
+                                  <span className="text-[10px] font-semibold text-amber-700">· Over limit</span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </td>
 
-                        <td className="py-3.5 px-3 text-center whitespace-nowrap text-xs text-slate-600 tabular-nums">
+                        <td className="py-3.5 px-2 text-center whitespace-nowrap text-xs text-zinc-600 tabular-nums">
                           {hasTxns ? `${day.transactionCount} (${day.debitCount}D/${day.creditCount}C)` : "—"}
                         </td>
 
-                        <td className="py-3.5 px-3 text-right whitespace-nowrap font-semibold tabular-nums">
+                        <td className="py-3.5 px-2 text-right whitespace-nowrap font-semibold tabular-nums">
                           {day.debitTotal > 0 ? (
                             <span className="text-rose-600">-{formatINR(day.debitTotal)}</span>
                           ) : (
-                            <span className="text-slate-300 font-normal">₹0.00</span>
+                            <span className="text-zinc-300 font-normal">₹0.00</span>
                           )}
                         </td>
 
-                        <td className="py-3.5 px-3 text-right whitespace-nowrap font-semibold tabular-nums">
+                        <td className="py-3.5 px-2 text-right whitespace-nowrap font-semibold tabular-nums">
                           {day.creditTotal > 0 ? (
                             <span className="text-emerald-600">+{formatINR(day.creditTotal)}</span>
                           ) : (
-                            <span className="text-slate-300 font-normal">₹0.00</span>
+                            <span className="text-zinc-300 font-normal">₹0.00</span>
                           )}
                         </td>
 
-                        <td className="py-3.5 px-3 text-right whitespace-nowrap font-semibold tabular-nums">
+                        <td className="py-3.5 px-2 text-right whitespace-nowrap font-semibold tabular-nums">
                           <span
                             className={
                               day.netChange > 0
                                 ? "text-emerald-700"
                                 : day.netChange < 0
                                   ? "text-rose-700"
-                                  : "text-slate-400"
+                                  : "text-zinc-400"
                             }
                           >
                             {day.netChange > 0 ? "+" : ""}
@@ -347,32 +350,32 @@ export function DaySummaryTable({
                           </span>
                         </td>
 
-                        <td className="py-3.5 px-3 hidden lg:table-cell">
+                        <td className="py-3.5 px-2 hidden lg:table-cell">
                           <div className="space-y-1">
-                            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <div className="h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
                               <div className="h-full rounded-full bg-rose-500" style={{ width: `${debitBarW}%` }} />
                             </div>
-                            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <div className="h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
                               <div className="h-full rounded-full bg-emerald-500" style={{ width: `${creditBarW}%` }} />
                             </div>
                           </div>
                         </td>
 
-                        <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap font-medium text-slate-800 tabular-nums">
+                        <td className="py-3.5 pl-2 pr-5 text-right whitespace-nowrap font-medium text-zinc-900 tabular-nums">
                           {day.closingBalance !== null ? formatINR(day.closingBalance) : "—"}
                         </td>
                       </tr>
 
                       {isExpanded && hasTxns && (
-                        <tr className="bg-slate-50/70">
-                          <td colSpan={7} className="px-4 lg:px-6 py-3 border-t border-slate-100 max-w-0">
-                            <div className="w-full rounded-xl bg-white ring-1 ring-slate-200/80 divide-y divide-slate-100 overflow-hidden">
+                        <tr className="bg-zinc-50/70">
+                          <td colSpan={7} className="px-4 lg:px-6 py-3 border-t border-zinc-100 max-w-0">
+                            <div className="w-full rounded-xl bg-white border border-zinc-200/80 divide-y divide-zinc-100 overflow-hidden">
                               {day.transactions.map((txn) => (
                                 <button
                                   key={txn.id}
                                   type="button"
                                   onClick={() => onSelectTransaction(txn)}
-                                  className="w-full text-left flex items-center justify-between gap-4 px-4 py-2.5 text-xs hover:bg-slate-50/80 cursor-pointer overflow-hidden"
+                                  className="w-full text-left flex items-center justify-between gap-4 px-4 py-2.5 text-xs hover:bg-zinc-50/80 cursor-pointer overflow-hidden"
                                 >
                                   <div className="flex items-center gap-3 min-w-0 flex-1 w-0">
                                     <div
@@ -384,12 +387,12 @@ export function DaySummaryTable({
                                     </div>
                                     <div className="min-w-0 flex-1 w-0">
                                       <div className="flex items-center gap-2 min-w-0">
-                                        <span className="font-semibold text-slate-900 truncate">{txn.merchant}</span>
-                                        <span className="text-[11px] text-slate-400 shrink-0">
+                                        <span className="font-semibold text-zinc-950 truncate">{txn.merchant}</span>
+                                        <span className="text-[11px] text-zinc-400 shrink-0">
                                           {txn.channel} · {txn.category}
                                         </span>
                                       </div>
-                                      <p className="mt-0.5 font-mono text-[11px] text-slate-500 truncate">
+                                      <p className="mt-0.5 font-mono text-[11px] text-zinc-500 truncate">
                                         {txn.narration}
                                       </p>
                                     </div>
@@ -403,7 +406,7 @@ export function DaySummaryTable({
                                       <span className="font-semibold text-emerald-600">+{formatINR(txn.credit)}</span>
                                     )}
                                     {txn.closingBalance !== null && (
-                                      <span className="text-[11px] text-slate-500 w-24 text-right">
+                                      <span className="text-[11px] text-zinc-500 w-24 text-right">
                                         Bal {formatINR(txn.closingBalance)}
                                       </span>
                                     )}

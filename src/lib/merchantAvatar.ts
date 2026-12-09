@@ -13,6 +13,6 @@ export function getMerchantInitials(merchant: string): string {
 
 export function getAvatarClasses(type: TransactionType): string {
   return type === "credit"
-    ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70"
-    : "bg-slate-100 text-slate-700 ring-1 ring-slate-200/80";
+    ? "bg-emerald-50 text-emerald-700 border border-emerald-200/70"
+    : "bg-zinc-100 text-zinc-700 border border-zinc-200/80";
 }

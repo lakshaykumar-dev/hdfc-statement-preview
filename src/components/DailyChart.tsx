@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { motion } from "motion/react";
 import type { DaySummary } from "@/lib/types";
 import { formatCompactINR, formatINR } from "@/lib/statementAnalytics";
 
@@ -78,15 +79,15 @@ export function DailyChart({
   if (chartDays.length === 0) return null;
 
   return (
-    <section className="rounded-2xl bg-white p-4 sm:p-5 ring-1 ring-slate-900/5">
+    <section className="rounded-2xl bg-white p-4 sm:p-5 border border-zinc-200/80">
       <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">
+          <h3 className="text-sm font-semibold text-zinc-950">
             {mode === "flow" ? "Daily Cash Flow" : "Closing Balance"}
           </h3>
           {focusedDay && (
-            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-              <span className="font-semibold text-slate-700">
+            <p className="text-xs text-zinc-500 mt-0.5 tabular-nums">
+              <span className="font-semibold text-zinc-800">
                 {focusedDay.displayDate.slice(0, 6)} ({focusedDay.weekday})
               </span>
               {" · "}
@@ -97,7 +98,7 @@ export function DailyChart({
                   <span className="text-emerald-600 font-medium">+{formatCompactINR(focusedDay.creditTotal)}</span>
                 </>
               ) : (
-                <span className="font-medium text-slate-800">
+                <span className="font-medium text-zinc-900">
                   {focusedDay.closingBalance !== null ? formatINR(focusedDay.closingBalance) : "—"}
                 </span>
               )}
@@ -107,7 +108,7 @@ export function DailyChart({
 
         <div className="flex items-center gap-1.5 shrink-0">
           {allSortedDays.length > 7 && (
-            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+            <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-[11px] font-semibold">
               {(["7d", "14d", "all"] as const).map((win) => (
                 <button
                   key={win}
@@ -117,7 +118,7 @@ export function DailyChart({
                     setWindowRange(win);
                   }}
                   className={`rounded-md px-2 py-1 uppercase transition cursor-pointer ${
-                    windowRange === win ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                    windowRange === win ? "bg-white text-zinc-950 shadow-xs" : "text-zinc-500"
                   }`}
                 >
                   {win}
@@ -126,12 +127,12 @@ export function DailyChart({
             </div>
           )}
 
-          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-semibold">
+          <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-[11px] font-semibold">
             <button
               type="button"
               onClick={() => setMode("flow")}
               className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
-                mode === "flow" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                mode === "flow" ? "bg-white text-zinc-950 shadow-xs" : "text-zinc-500"
               }`}
             >
               Flow
@@ -141,7 +142,7 @@ export function DailyChart({
               onClick={() => setMode("balance")}
               disabled={!balanceRange.hasBalance}
               className={`rounded-md px-2.5 py-1 transition cursor-pointer disabled:opacity-40 ${
-                mode === "balance" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"
+                mode === "balance" ? "bg-white text-zinc-950 shadow-xs" : "text-zinc-500"
               }`}
             >
               Balance
@@ -157,13 +158,12 @@ export function DailyChart({
               className="relative flex items-end gap-1.5 h-40 pt-2"
               style={{ minWidth: chartDays.length > 12 ? `${chartDays.length * 40}px` : "100%" }}
             >
-              {/* Daily Spend Budget Line */}
               {budgetLineBottomPct !== null && (
                 <div
                   className="pointer-events-none absolute inset-x-0 border-t border-dashed border-amber-500/80 z-10"
                   style={{ bottom: `calc(${Math.round(budgetLineBottomPct * 1.12)}px + 24px)` }}
                 >
-                  <span className="absolute right-1 -top-4 rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 ring-1 ring-amber-200/80">
+                  <span className="absolute right-1 -top-4 rounded bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700 border border-amber-200/80">
                     Limit {formatCompactINR(dailyBudget!)}
                   </span>
                 </div>
@@ -187,23 +187,27 @@ export function DailyChart({
                       onSelectDate(day.dateISO);
                     }}
                     className={`flex-1 min-w-[34px] h-full flex flex-col items-center justify-end rounded-xl px-1 pt-1.5 pb-1 transition cursor-pointer ${
-                      isSelected ? "bg-slate-100" : "hover:bg-slate-50"
+                      isSelected ? "bg-zinc-100" : "hover:bg-zinc-50"
                     }`}
                     title={`${day.displayDate}: Debit ${formatINR(day.debitTotal)} | Credit ${formatINR(day.creditTotal)}`}
                   >
                     <div className="flex items-end justify-center gap-1 w-full h-28">
-                      <div
-                        className={`w-2.5 sm:w-3 rounded-t-sm transition-all ${
+                      <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: `${debitPct}%` }}
+                        transition={{ duration: 0.45, delay: Math.min(idx * 0.02, 0.3), ease: [0.22, 1, 0.36, 1] }}
+                        className={`w-2.5 sm:w-3 rounded-t-sm ${
                           overBudget ? "bg-rose-600 ring-1 ring-amber-400" : "bg-rose-500"
                         }`}
-                        style={{ height: `${debitPct}%` }}
                       />
-                      <div
-                        className="w-2.5 sm:w-3 rounded-t-sm bg-emerald-500 transition-all"
-                        style={{ height: `${creditPct}%` }}
+                      <motion.div
+                        initial={{ height: 0 }}
+                        animate={{ height: `${creditPct}%` }}
+                        transition={{ duration: 0.45, delay: Math.min(idx * 0.02 + 0.04, 0.34), ease: [0.22, 1, 0.36, 1] }}
+                        className="w-2.5 sm:w-3 rounded-t-sm bg-emerald-500"
                       />
                     </div>
-                    <span className="mt-1.5 text-[10px] font-medium text-slate-400 whitespace-nowrap tabular-nums">
+                    <span className="mt-1.5 text-[10px] font-medium text-zinc-400 whitespace-nowrap tabular-nums">
                       {shortLabel}
                     </span>
                   </button>
@@ -212,7 +216,7 @@ export function DailyChart({
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-2 border-t border-slate-100">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400 pt-2 border-t border-zinc-100">
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1">
                 <span className="h-2 w-2 rounded-full bg-rose-500" />
@@ -285,17 +289,17 @@ function BalanceSparkline({
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-40 min-w-[460px]">
         <defs>
           <linearGradient id="balAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0b192c" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#0b192c" stopOpacity="0.01" />
+            <stop offset="0%" stopColor="#09090b" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#09090b" stopOpacity="0.01" />
           </linearGradient>
         </defs>
 
-        <line x1={padX} y1={padY} x2={width - padX} y2={padY} stroke="#f1f5f9" />
-        <line x1={padX} y1={padY + innerH / 2} x2={width - padX} y2={padY + innerH / 2} stroke="#f1f5f9" />
-        <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} stroke="#e2e8f0" />
+        <line x1={padX} y1={padY} x2={width - padX} y2={padY} stroke="#f4f4f5" />
+        <line x1={padX} y1={padY + innerH / 2} x2={width - padX} y2={padY + innerH / 2} stroke="#f4f4f5" />
+        <line x1={padX} y1={height - padY} x2={width - padX} y2={height - padY} stroke="#e4e4e7" />
 
         <path d={areaPath} fill="url(#balAreaGrad)" />
-        <path d={linePath} fill="none" stroke="#0b192c" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
+        <path d={linePath} fill="none" stroke="#09090b" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
 
         {hoveredIdx !== null && points[hoveredIdx] && (
           <line
@@ -303,7 +307,7 @@ function BalanceSparkline({
             y1={padY}
             x2={points[hoveredIdx].x}
             y2={height - padY}
-            stroke="#94a3b8"
+            stroke="#a1a1aa"
             strokeDasharray="3 3"
           />
         )}
@@ -326,7 +330,7 @@ function BalanceSparkline({
                 cx={p.x}
                 cy={p.y}
                 r={isHovered ? 5.5 : 3.2}
-                fill={isHovered ? "#2563eb" : "#0b192c"}
+                fill={isHovered ? "#18181b" : "#09090b"}
                 stroke="#ffffff"
                 strokeWidth="1.5"
               />
@@ -334,7 +338,7 @@ function BalanceSparkline({
           );
         })}
       </svg>
-      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-100 pt-2 tabular-nums">
+      <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-400 border-t border-zinc-100 pt-2 tabular-nums">
         <span>{days[0]?.displayDate.slice(0, 6)} · Low {formatCompactINR(min)}</span>
         <span>High {formatCompactINR(max)} · {days[days.length - 1]?.displayDate.slice(0, 6)}</span>
       </div>
